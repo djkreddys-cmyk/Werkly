@@ -3,12 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { EnquiryModal } from "@/components/enquiry-modal";
 
 const navItems = [
   { label: "About", href: "/about" },
-  { label: "Jobs", href: "/jobs" },
+  { label: "Find Jobs", href: "/jobs" },
   { label: "Services", href: "/services" },
   { label: "Career Guides", href: "/career-guides" },
   { label: "Contact", href: "/contact" },
@@ -21,9 +21,11 @@ function isLinkItem(item: (typeof navItems)[number]): item is { label: string; h
 export function SiteHeader() {
   const router = useRouter();
   const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => setMobileOpen(false), [pathname]);
+  const [menu, setMenu] = useState({ open: false, pathname });
+  const mobileOpen = menu.open && menu.pathname === pathname;
+  const setMobileOpen = (open: boolean | ((current: boolean) => boolean)) => {
+    setMenu({ open: typeof open === "function" ? open(mobileOpen) : open, pathname });
+  };
 
   const handleNavClick = (target: string) => {
     setMobileOpen(false);

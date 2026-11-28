@@ -16,8 +16,8 @@ export function RecruitmentHero() {
           </h1>
           <p className="mt-6 max-w-lg text-base leading-8 text-white/85 sm:text-lg">Connecting IT and Non-IT professionals with teams ready to grow. Discover your next role or find recruitment support built around your business.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/jobs" className="hero-primary-action">Explore jobs <span aria-hidden="true">↗</span></Link>
-            <Link href="/contact" className="hero-secondary-action">Hire with Werkly <span aria-hidden="true">↗</span></Link>
+            <Link href="/jobs" className="hero-primary-action">Find Jobs <span aria-hidden="true">↗</span></Link>
+            <Link href="/contact" className="hero-secondary-action">Hire Talent <span aria-hidden="true">↗</span></Link>
           </div>
           <p className="mt-7 text-xs font-medium tracking-wide text-white/65">IT & Non-IT recruitment <span aria-hidden="true" className="px-2">/</span> Search · Screen · Coordinate</p>
         </div>

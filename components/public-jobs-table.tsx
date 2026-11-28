@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { JobSummary } from "@/lib/jobs";
 import { JobShareButton } from "@/components/job-share-button";
+import { EnquiryModal } from "@/components/enquiry-modal";
 
 function formatDate(value?: string) {
-  if (!value) {
+  if (!value || Number.isNaN(Date.parse(value))) {
     return "Open";
   }
 
@@ -22,6 +23,8 @@ export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
   const [sectorFilter, setSectorFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
   const [employmentTypeFilter, setEmploymentTypeFilter] = useState("all");
+  const [experienceFilter, setExperienceFilter] = useState("all");
+  const experienceOptions = useMemo(() => Array.from(new Set(jobs.map(job => job.experience).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [jobs]);
 
   const sectorOptions = useMemo(
     () =>
@@ -51,7 +54,7 @@ export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
     return jobs.filter((job) => {
       const matchesQuery =
         !query ||
-        [job.title, job.jobCode, job.clientName, job.location, job.sector, job.experience]
+        [job.title, job.jobCode, job.location, job.sector, job.experience, ...(job.skills || [])]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(query.trim().toLowerCase()));
 
@@ -60,14 +63,15 @@ export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
       const matchesType =
         employmentTypeFilter === "all" || job.employmentType === employmentTypeFilter;
 
-      return matchesQuery && matchesSector && matchesLocation && matchesType;
+      return matchesQuery && matchesSector && matchesLocation && matchesType && (experienceFilter === "all" || job.experience === experienceFilter);
     });
-  }, [employmentTypeFilter, jobs, locationFilter, query, sectorFilter]);
+  }, [employmentTypeFilter, experienceFilter, jobs, locationFilter, query, sectorFilter]);
 
   return (
     <section className="public-job-results space-y-6">
+      <div><p className="eyebrow">Your next opportunity</p><h2 className="mt-2 text-2xl font-semibold text-[var(--color-ink)] sm:text-3xl">Explore current openings</h2><p className="mt-2 text-sm text-[var(--color-muted)]">Find a role by title, skills, location or experience. Apply directly through Werkly.</p></div>
       <div className="rounded-2xl border border-[var(--color-line)] bg-white p-5 shadow-[0_10px_28px_rgba(15,47,54,0.05)] sm:p-6">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] xl:items-end">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 xl:items-end">
           <label className="block">
             <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">
               Search Jobs
@@ -75,11 +79,18 @@ export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search title, job ID, client, location"
+              placeholder="Title, skills, job ID or keyword"
               className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
             />
           </label>
 
+          <label className="block">
+            <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">Experience</span>
+            <select value={experienceFilter} onChange={event => setExperienceFilter(event.target.value)} className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] focus:border-[var(--color-dark)]">
+              <option value="all">All experience levels</option>
+              {experienceOptions.map(option => <option key={option} value={option}>{option}</option>)}
+            </select>
+          </label>
           <label className="block">
             <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">
               Sector
@@ -136,7 +147,7 @@ export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-[var(--color-muted)]">
+          <p role="status" className="text-sm text-[var(--color-muted)]">
             Showing <span className="font-semibold text-[var(--color-ink)]">{filteredJobs.length}</span>{" "}
             active jobs
           </p>
@@ -147,6 +158,7 @@ export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
               setSectorFilter("all");
               setLocationFilter("all");
               setEmploymentTypeFilter("all");
+              setExperienceFilter("all");
             }}
             className="rounded-2xl border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"
           >
@@ -195,7 +207,8 @@ export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
                 </div>
               </dl>
 
-              <div className="mt-5 grid grid-cols-2 gap-3">
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <EnquiryModal jobSlug={job.slug} jobTitle={job.title} triggerLabel="Apply" triggerClassName="inline-flex items-center justify-center rounded-xl bg-[#08606c] px-4 py-3 text-sm font-bold !text-white hover:bg-[#064b55]" />
                 <Link href={`/jobs/${job.slug}`} className="inline-flex items-center justify-center rounded-xl bg-[var(--color-dark)] px-4 py-3 text-sm font-bold text-white transition hover:bg-[var(--color-accent-strong)]">
                   View details
                 </Link>
@@ -240,7 +253,7 @@ export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
                     key={heading}
                     className={`px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)] ${
                       heading === "Action"
-                        ? "w-[250px] min-w-[250px] text-center"
+                        ? "w-[340px] min-w-[340px] text-center"
                         : ""
                     }`}
                   >
@@ -292,8 +305,9 @@ export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
                         {job.status}
                       </span>
                     </td>
-                    <td className="w-[250px] min-w-[250px] px-4 py-4">
+                    <td className="w-[340px] min-w-[340px] px-4 py-4">
                       <div className="flex items-center justify-center gap-2">
+                        <EnquiryModal jobSlug={job.slug} jobTitle={job.title} triggerLabel="Apply" triggerClassName="inline-flex items-center justify-center whitespace-nowrap rounded-xl bg-[#08606c] px-4 py-2.5 text-sm font-semibold !text-white hover:bg-[#064b55]" />
                         <Link
                           href={`/jobs/${job.slug}`}
                           className="inline-flex min-w-[108px] items-center justify-center whitespace-nowrap rounded-2xl bg-[var(--color-dark)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)]"

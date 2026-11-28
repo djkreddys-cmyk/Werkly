@@ -180,6 +180,19 @@ body {
 }
 
 .public-site { background: #fafbf9; }
+.public-job-results { min-width: 0; }
+.public-job-results th { white-space: nowrap; }
+.public-job-results tbody tr { transition: background-color .15s ease; }
+.public-job-results tbody tr:hover { background: #f3f8f8; }
+.public-job-results td { vertical-align: middle; }
+.public-job-results article { min-width: 0; overflow-wrap: anywhere; }
+.public-job-results article dt { color: #536b73; }
+.public-job-results input:focus-visible,
+.public-job-results select:focus-visible { outline: 2px solid #08606c; outline-offset: 2px; }
+@media (max-width: 639px) {
+  .public-site .recruitment-hero-copy h1 { font-size: clamp(2rem, 9vw, 2.8rem); }
+  .public-site main > .section-shell { padding-top: 32px; padding-bottom: 32px; }
+}
 .public-site a:focus-visible, .public-site button:focus-visible {
   outline: 3px solid #ce7424;
   outline-offset: 5px;
