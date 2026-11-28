@@ -58,7 +58,7 @@ export default function Home() {
       <main className="pt-[72px]">
         <RecruitmentHero />
 
-        <section className="section-shell py-16 sm:py-20">
+        <section className="home-services section-shell py-16 sm:py-20">
           <RevealSection>
           <div className="mx-auto max-w-4xl text-center">
             <p className="eyebrow">What We Do Best</p>
@@ -67,19 +67,22 @@ export default function Home() {
             </h2>
           </div>
           <div className="mt-12 grid gap-5 md:grid-cols-3">
-            <article className="accent-card p-7 text-center">
+            <article className="accent-card p-7 text-left">
+              <span className="service-index">01 / Expertise</span>
               <p className="eyebrow">Hiring Breadth</p>
               <p className="mt-4 text-base leading-7 muted-copy">
                 Dedicated support across technology, life sciences, industrial, engineering, operations, and business-critical roles.
               </p>
             </article>
-            <article className="accent-card p-7 text-center">
+            <article className="accent-card p-7 text-left">
+              <span className="service-index">02 / Execution</span>
               <p className="eyebrow">Search Discipline</p>
               <p className="mt-4 text-base leading-7 muted-copy">
                 Structured execution from brief intake to shortlist delivery and stakeholder coordination.
               </p>
             </article>
-            <article className="accent-card p-7 text-center">
+            <article className="accent-card p-7 text-left">
+              <span className="service-index">03 / Partnership</span>
               <p className="eyebrow">Client Reach</p>
               <p className="mt-4 text-base leading-7 muted-copy">
                 Hyderabad headquarters with Vijayawada branch support for active mandates across growing teams.

@@ -8,7 +8,9 @@ import { SITE_NAME, absoluteUrl, isJobIndexable } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export default async function JobsPage() {
+export default async function JobsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const params = await searchParams;
+  const initialQuery = typeof params.q === "string" ? params.q : "";
   let jobs: JobSummary[] = [];
   let jobsError = "";
 
@@ -87,7 +89,7 @@ export default async function JobsPage() {
               </p>
             </div>
           ) : (
-            <PublicJobsTable jobs={jobs} />
+            <PublicJobsTable key={initialQuery} jobs={jobs} initialQuery={initialQuery} />
           )}
         </section>
       </main>

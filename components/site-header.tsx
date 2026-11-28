@@ -62,7 +62,7 @@ export function SiteHeader() {
               <Link
                 key={item.href}
                 href={item.href}
-                aria-current={pathname === item.href ? "page" : undefined}
+                aria-current={pathname === item.href || pathname.startsWith(`${item.href}/`) ? "page" : undefined}
                 className={`rounded-xl px-3 py-2 text-[0.78rem] font-semibold tracking-[0.03em] transition xl:px-4 ${
                   pathname === item.href || pathname.startsWith(`${item.href}/`)
                     ? "bg-white/10 text-white"
@@ -112,7 +112,7 @@ export function SiteHeader() {
           <div className="mx-auto grid max-w-[92rem] grid-cols-2 gap-2">
             {navItems.map((item) =>
               isLinkItem(item) ? (
-                <Link key={item.href} href={item.href} className="rounded-xl px-4 py-3 text-sm font-semibold text-white/85 hover:bg-white/8 hover:text-white">
+                <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} aria-current={pathname === item.href ? "page" : undefined} className="rounded-xl px-4 py-3 text-sm font-semibold text-white/85 hover:bg-white/8 hover:text-white">
                   {item.label}
                 </Link>
               ) : (

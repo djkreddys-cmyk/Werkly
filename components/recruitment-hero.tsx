@@ -19,10 +19,14 @@ export function RecruitmentHero() {
             <Link href="/jobs" className="hero-primary-action">Find Jobs <span aria-hidden="true">↗</span></Link>
             <Link href="/contact" className="hero-secondary-action">Hire Talent <span aria-hidden="true">↗</span></Link>
           </div>
+          <form action="/jobs" className="hero-job-search" role="search">
+            <label htmlFor="hero-job-query">What’s your next role?</label>
+            <div><input id="hero-job-query" name="q" type="search" placeholder="Job title, skill or location" /><button type="submit">Search jobs <span aria-hidden="true">→</span></button></div>
+          </form>
           <p className="mt-7 text-xs font-medium tracking-wide text-white/65">IT & Non-IT recruitment <span aria-hidden="true" className="px-2">/</span> Search · Screen · Coordinate</p>
         </div>
       </div>
-      <div className="relative z-10 border-t border-white/15 bg-[#082b30]/90">
+      <div className="hero-audience-strip relative z-10 border-t border-white/15 bg-[#082b30]/90">
         <div className="section-shell grid divide-y divide-white/15 md:grid-cols-3 md:divide-x md:divide-y-0">
           {[
             { href: "/jobs", label: "FOR CANDIDATES", title: "Find your next move", detail: "Explore current opportunities" },

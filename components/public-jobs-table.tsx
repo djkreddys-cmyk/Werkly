@@ -18,8 +18,8 @@ function formatDate(value?: string) {
   });
 }
 
-export function PublicJobsTable({ jobs }: { jobs: JobSummary[] }) {
-  const [query, setQuery] = useState("");
+export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[]; initialQuery?: string }) {
+  const [query, setQuery] = useState(initialQuery);
   const [sectorFilter, setSectorFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
   const [employmentTypeFilter, setEmploymentTypeFilter] = useState("all");
