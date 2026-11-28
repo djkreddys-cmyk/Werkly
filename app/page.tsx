@@ -6,6 +6,7 @@ import { ResumeBuilderClient } from "@/components/resume-builder-client";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { RecruitmentHero } from "@/components/recruitment-hero";
+import { ClientTestimonials } from "@/components/client-testimonials";
 
 const approachPoints = [
   "Understanding client business models and workforce strategy",
@@ -272,6 +273,8 @@ export default function Home() {
             </div>
           </RevealSection>
         </section>
+
+        <ClientTestimonials />
 
         <section id="resume-builder" className="anchor-section">
           <RevealSection delay={160}>

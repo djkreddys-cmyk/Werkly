@@ -12,7 +12,7 @@ export default function PrivacyPolicyPage() {
     <PublicContentPage
       eyebrow="Legal"
       title="Privacy Policy"
-      intro="This policy explains how Werkly Consulting Pvt LTD handles information submitted through this website and during recruitment activity. Last updated: 24 August 2026."
+      intro="This policy explains how Werkly Consulting Pvt LTD handles information submitted through this website and during recruitment activity. Last updated: 28 November 2026."
     >
       <div className="w-full">
         <ContentSection title="Information we collect">
@@ -29,6 +29,9 @@ export default function PrivacyPolicyPage() {
           </p>
         </ContentSection>
         <ContentSection title="Advertising, cookies, and third-party services">
+          <p>
+            When Google ads are served, Google and other third-party advertising providers may place and read cookies in your browser, or use web beacons, IP addresses and other identifiers to deliver ads, measure performance and prevent fraud. Advertising data practices are separate from information you submit in a job application.
+          </p>
           <p>
             This website uses service providers for hosting, analytics, security, forms, email, and potentially advertising. Google AdSense may use cookies or similar technologies to serve and measure ads. Depending on location and consent choices, ads may be personalised or non-personalised. Users can review <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noreferrer" className="font-semibold text-[var(--color-dark)] underline">how Google uses information for advertising</a> and manage ad personalisation through Google&apos;s own controls.
           </p>

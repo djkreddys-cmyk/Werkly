@@ -2,6 +2,7 @@
 
 import Script from "next/script";
 import { usePathname } from "next/navigation";
+import { careerGuides } from "@/lib/career-guides";
 
 const googleAdSenseClientId = "ca-pub-7220106906849353";
 
@@ -10,10 +11,8 @@ function isContentPage(pathname: string) {
     pathname === "/" ||
     pathname === "/about" ||
     pathname === "/services" ||
-    pathname === "/jobs" ||
-    pathname.startsWith("/jobs/") ||
     pathname === "/career-guides" ||
-    pathname.startsWith("/career-guides/")
+    careerGuides.some(guide => pathname === `/career-guides/${guide.slug}`)
   );
 }
 
