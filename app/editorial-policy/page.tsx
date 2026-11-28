@@ -14,7 +14,7 @@ export default function EditorialPolicyPage() {
       title="Editorial Policy"
       intro="Werkly publishes practical recruitment and career information designed to help readers make informed decisions without promising outcomes."
     >
-      <div className="mx-auto max-w-5xl">
+      <div className="w-full">
         <ContentSection title="Purpose and authorship">
           <p>
             Career guides are prepared for questions commonly encountered in recruitment, including resume clarity, interview preparation, offer evaluation, and safe candidate communication. Content is developed and reviewed by Werkly Consulting rather than automatically copied from job descriptions, other publishers, or employer materials.

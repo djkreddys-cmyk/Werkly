@@ -15,7 +15,7 @@ export default function ServicesPage() {
       title="A clear recruitment process from role brief to joining follow-up."
       intro="Werkly provides search and selection support tailored to the role, hiring volume, market, and internal decision process of each employer."
     >
-      <div className="mx-auto max-w-5xl">
+      <div className="w-full">
         <ContentSection title="Role intake and search planning">
           <p>
             Search quality depends on the initial brief. We review the role purpose, reporting line, responsibilities, essential and preferred skills, relevant industries, location, employment type, compensation context, notice-period tolerance, and interview stages. This helps distinguish true requirements from preferences and identifies likely search constraints early.

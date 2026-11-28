@@ -14,7 +14,7 @@ export default function PrivacyPolicyPage() {
       title="Privacy Policy"
       intro="This policy explains how Werkly Consulting Pvt LTD handles information submitted through this website and during recruitment activity. Last updated: 24 August 2026."
     >
-      <div className="mx-auto max-w-5xl">
+      <div className="w-full">
         <ContentSection title="Information we collect">
           <p>
             Candidates may provide name, email address, phone number, location, employment history, skills, compensation information, notice period, preferences, resume, documents, and messages. Employers and contacts may provide business contact details, company information, vacancy requirements, agreements, and communication records. The website may also receive technical information such as IP address, browser, device, referring page, and interaction data through hosting, security, analytics, consent, and advertising services.

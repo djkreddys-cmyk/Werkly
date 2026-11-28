@@ -14,7 +14,7 @@ export default function TermsPage() {
       title="Website Terms of Use"
       intro="These terms apply when using werkly.in, viewing vacancies, submitting information, or using website tools. Last updated: 24 August 2026."
     >
-      <div className="mx-auto max-w-5xl">
+      <div className="w-full">
         <ContentSection title="Website purpose">
           <p>
             Werkly provides recruitment information, career resources, employer enquiry options, job listings, and candidate submission tools. Website content is general information and may change as roles, employer requirements, and services change. Use of the site does not create an employment relationship or guarantee an interview, shortlist, offer, placement, response time, or compensation outcome.

@@ -15,7 +15,7 @@ export default function AboutPage() {
       title="Recruitment support grounded in role context and clear communication."
       intro="Werkly Consulting Pvt LTD is an India-based recruitment consultancy supporting IT, engineering, manufacturing, commercial, operations, and business hiring."
     >
-      <div className="mx-auto max-w-5xl">
+      <div className="w-full">
         <ContentSection title="What we are building">
           <p>
             Werkly was established in 2025 to provide focused search and selection support for employers that need more than a volume of profiles. Our work begins with the business need behind a vacancy: the outcome expected from the role, the experience that is essential, the skills that can be developed, and the practical conditions that candidates should understand.

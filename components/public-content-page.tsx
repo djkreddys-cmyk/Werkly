@@ -19,13 +19,17 @@ export function PublicContentPage({
       <SiteHeader />
       <main className="pt-[72px]">
         <header className="public-page-hero">
-          <div className="section-shell py-12 sm:py-16 lg:py-20">
-            <nav aria-label="Breadcrumb" className="mb-8 flex gap-3 text-xs text-white/70"><Link href="/" className="hover:text-white">Home</Link><span aria-hidden="true">/</span><span>{eyebrow}</span></nav>
+          <div className="section-shell py-7 sm:py-9 lg:py-10">
+            <nav aria-label="Breadcrumb" className="mb-5 flex gap-3 text-xs text-white/70"><Link href="/" className="hover:text-white">Home</Link><span aria-hidden="true">/</span><span>{eyebrow}</span></nav>
+            <div className="grid items-end gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-12">
+            <div>
             <p className="eyebrow">{eyebrow}</p>
-            <h1 className="mt-4 max-w-4xl font-[family-name:var(--font-display)] text-[2.35rem] font-semibold leading-[1.08] tracking-[-0.04em] text-[var(--color-ink)] sm:text-5xl lg:text-[3.6rem]">
+            <h1 className="mt-3 max-w-4xl font-[family-name:var(--font-display)] text-3xl font-semibold leading-[1.12] tracking-[-0.035em] text-[var(--color-ink)] sm:text-4xl lg:text-[2.8rem]">
               {title}
             </h1>
-            <p className="muted-copy mt-5 max-w-3xl text-base leading-8 sm:text-lg lg:text-xl">{intro}</p>
+            </div>
+            <p className="muted-copy max-w-3xl text-base leading-7 lg:border-l lg:border-white/20 lg:pl-8">{intro}</p>
+            </div>
           </div>
         </header>
         <div className="section-shell py-10 sm:py-14 lg:py-16">{children}</div>
@@ -45,7 +49,7 @@ export function ContentSection({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="public-editorial-section scroll-mt-28 border-b border-[var(--color-line)] py-8 first:pt-0 last:border-0 last:pb-0 sm:py-10">
+    <section id={id} className="public-editorial-section scroll-mt-28 border-b border-[var(--color-line)] py-6 first:pt-0 last:border-0 last:pb-0 sm:py-7">
       <h2 className="text-2xl font-semibold leading-snug tracking-[-0.025em] text-[var(--color-ink)] sm:text-[2rem]">
         {title}
       </h2>
