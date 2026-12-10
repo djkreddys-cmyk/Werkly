@@ -62,7 +62,7 @@ export default function CareerGuidesPage() {
       <div className="mt-10 border-l-2 border-[var(--color-accent)] bg-white p-6">
         <h2 className="text-xl font-semibold text-[var(--color-ink)]">How this content is prepared</h2>
         <p className="muted-copy mt-3 max-w-4xl text-base leading-7">
-          Werkly&apos;s guides focus on questions that arise during recruitment conversations. They provide general educational information, avoid guaranteed-outcome claims, and are reviewed for clarity and practical relevance. Read our{" "}
+          Werkly&apos;s guides provide general educational information and clearly labelled illustrative examples, not promises of selection or accounts of client results. Read our{" "}
           <Link href="/editorial-policy" className="font-semibold text-[var(--color-dark)] underline">
             editorial policy
           </Link>{" "}

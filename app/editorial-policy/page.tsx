@@ -17,7 +17,7 @@ export default function EditorialPolicyPage() {
       <div className="w-full">
         <ContentSection title="Purpose and authorship">
           <p>
-            Career guides are prepared for questions commonly encountered in recruitment, including resume clarity, interview preparation, offer evaluation, and safe candidate communication. Content is developed and reviewed by Werkly Consulting rather than automatically copied from job descriptions, other publishers, or employer materials.
+            Career guides cover resume clarity, interview preparation, offer evaluation, and safe candidate communication. Examples are illustrative teaching material, not accounts of actual placements or client results. Some material is drafted with AI assistance. Do not interpret publication as a claim that a named recruiter has independently reviewed it.
           </p>
         </ContentSection>
         <ContentSection title="Accuracy and practical limits">

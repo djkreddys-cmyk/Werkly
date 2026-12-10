@@ -100,7 +100,8 @@ export default async function CareerGuidePage({ params }: GuidePageProps) {
               <span aria-hidden="true">•</span>
               <span>{guide.readingTime}</span>
               <span aria-hidden="true">•</span>
-              <span>Reviewed by Werkly Consulting</span>
+              <span>Werkly career resources</span>
+              <span>Updated {guide.updatedAt}</span>
             </div>
             {guide.sections.map((section, index) => (
               <ContentSection id={`section-${index + 1}`} key={section.heading} title={section.heading}>

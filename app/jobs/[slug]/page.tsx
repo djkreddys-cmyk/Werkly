@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: JobPageProps): Promise<Metada
   const { slug } = await params;
   const job = await getJob(slug);
 
-  if (!job) {
+  if (!job || job.isHidden || job.status === "draft") {
     return {
       title: "Job Not Found",
       robots: { index: false, follow: false },
@@ -77,10 +77,11 @@ export default async function JobDetailPage({ params }: JobPageProps) {
   const { slug } = await params;
   const job = await getJob(slug);
 
-  if (!job) {
+  if (!job || job.isHidden || job.status === "draft") {
     notFound();
   }
 
+  const acceptingApplications = isJobIndexable(job);
   const introCopy =
     job.description?.trim() ||
     `${job.title} opportunity in ${job.location} for ${job.sector} professionals with ${job.experience} experience.`;
@@ -132,7 +133,7 @@ export default async function JobDetailPage({ params }: JobPageProps) {
     <div className="public-site min-h-screen bg-[var(--color-paper)]">
       <StructuredData
         data={[
-          jobPosting,
+          ...(acceptingApplications ? [jobPosting] : []),
           {
             "@context": "https://schema.org",
             "@type": "BreadcrumbList",
@@ -186,15 +187,15 @@ export default async function JobDetailPage({ params }: JobPageProps) {
                 </div>
               </div>
               <aside className="rounded-2xl border border-[var(--color-line)] bg-white p-5 shadow-[0_14px_36px_rgba(15,47,54,0.08)]">
-                <p className="text-sm font-semibold text-[var(--color-ink)]">Interested in this opportunity?</p>
-                <p className="muted-copy mt-2 text-sm leading-6">Apply through Werkly and attach your latest resume for the recruitment team.</p>
+                <p className="text-sm font-semibold text-[var(--color-ink)]">{acceptingApplications ? "Interested in this opportunity?" : "Applications are not currently open"}</p>
+                <p className="muted-copy mt-2 text-sm leading-6">{acceptingApplications ? "Apply through Werkly and attach your latest resume for the recruitment team." : "This role is closed, paused, or past its application deadline. Browse current openings instead."}</p>
                 <div className="mt-5 grid gap-3">
-                  <EnquiryModal
+                  {acceptingApplications ? <EnquiryModal
                     triggerLabel="Apply for this job"
                     jobSlug={job.slug}
                     jobTitle={job.title}
                     triggerClassName="inline-flex w-full items-center justify-center rounded-xl bg-[var(--color-dark)] px-5 py-3 text-sm font-bold text-white transition hover:bg-[var(--color-accent-strong)]"
-                  />
+                  /> : <Link href="/jobs" className="font-semibold underline">Browse current jobs</Link>}
                   <JobShareButton
                     title={job.title}
                     slug={job.slug}
@@ -218,6 +219,15 @@ export default async function JobDetailPage({ params }: JobPageProps) {
         <section className="section-shell py-10 sm:py-14">
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
             <div className="space-y-5">
+              <article className="rounded-2xl border border-[var(--color-line)] bg-white p-6 sm:p-8">
+                <h2 className="text-2xl font-semibold">Before you apply</h2>
+                <ol className="mt-4 list-decimal space-y-3 pl-5 text-base leading-7">
+                  <li>Compare the location, experience and requirements with your actual background. Missing details are not confirmed benefits or flexible requirements.</li>
+                  <li>Use the application button while the role is open, enter accurate contact details and attach your latest resume. Wait for the form&apos;s confirmation before closing it.</li>
+                  <li>Keep Job ID {job.jobCode || job.id} for follow-up. An application does not guarantee an interview. Ask about unclear duties, salary, shifts or work arrangements before making a decision.</li>
+                </ol>
+                <p className="mt-4 text-sm leading-7">Questions or an outdated listing? Email <a className="underline" href="mailto:hr@werkly.in">hr@werkly.in</a> with the job ID. Never share passwords or OTPs with a recruiter.</p>
+              </article>
               {job.responsibilities.length ? <article className="rounded-2xl border border-[var(--color-line)] bg-white p-6 shadow-[0_10px_28px_rgba(15,47,54,0.05)] sm:p-8">
                 <p className="eyebrow">The role</p>
                 <h2 className="mt-3 text-2xl font-semibold tracking-[-0.025em] text-[var(--color-ink)]">Responsibilities</h2>
@@ -260,13 +270,13 @@ export default async function JobDetailPage({ params }: JobPageProps) {
                   <div>
                     <dt className="text-xs uppercase tracking-[0.14em] text-slate-400">Salary</dt>
                     <dd className="mt-1 pb-4 font-semibold text-[var(--color-ink)]">
-                      {job.salary ?? "Competitive"}
+                      {job.salary?.trim() || "Not provided by the employer"}
                     </dd>
                   </div>
                   <div className="pt-4">
                     <dt className="text-xs uppercase tracking-[0.14em] text-slate-400">Package per annum</dt>
                     <dd className="mt-1 pb-4 font-semibold text-[var(--color-ink)]">
-                      {job.packagePerAnnum ?? "Discussed with shortlisted candidates"}
+                      {job.packagePerAnnum?.trim() || "Not provided; confirm during screening"}
                     </dd>
                   </div>
                   <div className="pt-4">

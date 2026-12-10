@@ -1,3 +1,5 @@
+import { careerGuideExamples } from "./career-guide-examples";
+
 export type CareerGuideSection = {
   heading: string;
   paragraphs: string[];
@@ -16,7 +18,7 @@ export type CareerGuide = {
   sections: CareerGuideSection[];
 };
 
-export const careerGuides: CareerGuide[] = [
+const baseCareerGuides: CareerGuide[] = [
   {
     slug: "write-a-recruiter-friendly-resume",
     title: "How to write a recruiter-friendly resume",
@@ -522,6 +524,14 @@ export const careerGuides: CareerGuide[] = [
     ],
   },
 ];
+
+export const careerGuides: CareerGuide[] = baseCareerGuides.map((guide) => ({
+  ...guide,
+  updatedAt: careerGuideExamples[guide.slug] ? "2026-12-10" : guide.updatedAt,
+  sections: careerGuideExamples[guide.slug]
+    ? [...guide.sections, careerGuideExamples[guide.slug]]
+    : guide.sections,
+}));
 
 export function getCareerGuide(slug: string) {
   return careerGuides.find((guide) => guide.slug === slug);

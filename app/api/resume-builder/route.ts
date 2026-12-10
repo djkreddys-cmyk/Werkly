@@ -193,7 +193,7 @@ function buildContactLine(input: {
 }
 
 function buildHeadline(targetRole: string, yearsExperience: string) {
-  return `${targetRole} with ${yearsExperience} of experience in structured delivery and business support`
+  return `${targetRole} | ${yearsExperience} of experience`
 }
 
 function buildSummary(input: {
@@ -212,10 +212,10 @@ function buildSummary(input: {
   const noteLine = input.notes ? `${cleanLead(input.notes)}.` : ''
 
   return [
-    `${input.targetRole} with ${input.yearsExperience} of experience in operational delivery, stakeholder alignment, and execution quality.`,
+    `${input.targetRole} | ${input.yearsExperience} of experience.`,
     leadingSkills
-      ? `Strong working knowledge across ${leadingSkills}.`
-      : 'Brings practical strength across delivery planning, stakeholder management, and execution discipline.',
+      ? `Skills: ${leadingSkills}.`
+      : '',
     latestExperience,
     noteLine,
   ]
@@ -223,40 +223,22 @@ function buildSummary(input: {
     .join(' ')
 }
 
-function expandExperienceBullets(highlights: string, title: string, skills: string[]) {
+function expandExperienceBullets(highlights: string) {
   const baseLines = highlights
-    .split(/\r?\n|[.;]/)
+    .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
 
-  const transformed = baseLines.slice(0, 4).map((line) => {
+  return baseLines.map((line) => {
     const normalized = line.replace(/^[*-]\s*/, '')
-    return normalized.match(/managed|led|handled|developed|implemented|coordinated|delivered|supported|improved|optimized/i)
-      ? `${cleanLead(normalized).replace(/[.!?]+$/, '')}.`
-      : `Handled ${compactSentence(normalized).toLowerCase()} in support of ${title || 'business priorities'}.`
+    return compactSentence(normalized)
   })
-
-  if (transformed.length >= 3) {
-    return transformed
-  }
-
-  const fallback = [
-    `Executed role priorities with clear coordination across stakeholders, timelines, and business expectations.`,
-    `Supported delivery quality through structured follow-ups, practical problem solving, and consistent communication.`,
-    skills[0]
-      ? `Applied ${skills[0].toLowerCase()} and related functional strengths to improve execution reliability and output quality.`
-      : `Applied domain knowledge and process discipline to maintain dependable execution standards.`,
-  ]
-
-  return [...transformed, ...fallback].slice(0, 4)
 }
 
-function buildStrengths(notes: string, skills: string[], targetRole: string) {
+function buildStrengths(notes: string, skills: string[]) {
   const strengths = [
-    `Well suited to ${targetRole} mandates that require ownership, responsiveness, and execution discipline.`,
-    skills[0] ? `Hands-on capability across ${skills.slice(0, 3).join(', ')}.` : '',
+    skills[0] ? `Skills: ${skills.slice(0, 3).join(', ')}.` : '',
     notes ? `${cleanLead(notes)}.` : '',
-    `Comfortable working with hiring stakeholders, shifting priorities, and structured delivery expectations.`,
   ].filter(Boolean)
 
   return strengths.slice(0, 4)
@@ -344,7 +326,7 @@ export async function POST(request: Request) {
         experiences,
       }),
       coreSkills: skills.slice(0, 10),
-      strengths: buildStrengths(professionalNotes, skills, targetRole),
+      strengths: buildStrengths(professionalNotes, skills),
       experience:
         experiences.length > 0
           ? experiences.map((item) => ({
@@ -357,21 +339,9 @@ export async function POST(request: Request) {
                 exitMonth: item.exitMonth,
                 exitYear: item.exitYear,
               }),
-              bullets: expandExperienceBullets(item.highlights, item.title || targetRole, skills),
+              bullets: expandExperienceBullets(item.highlights),
             }))
-          : [
-              {
-                company: 'Professional Background',
-                title: targetRole,
-                location,
-                period: `${yearsExperience} of experience`,
-                bullets: [
-                  `Built practical experience across ${skills.slice(0, 3).join(', ') || 'business delivery and execution support'}.`,
-                  `Supported structured execution, stakeholder coordination, and quality-focused delivery across role responsibilities.`,
-                  `Demonstrated readiness for ${targetRole} opportunities requiring dependable follow-through and functional ownership.`,
-                ],
-              },
-            ],
+          : [],
       education: education.map((item) => ({
         institution: item.institution,
         degree: item.degree,

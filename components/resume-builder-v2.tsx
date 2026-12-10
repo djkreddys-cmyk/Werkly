@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { type ChangeEvent, type ReactNode, useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { printHtmlInCurrentPage } from "@/lib/browser-print";
@@ -407,6 +408,9 @@ export function ResumeBuilder({ mode = "full" }: { mode?: "full" | "compact" | "
         const generatedResume = payload.resume as ResumeData;
         const resumeFileName = `${generatedResume.fullName.replace(/\s+/g, "-").toLowerCase()}-resume.doc`;
         const resumeMarkup = buildWordMarkup(generatedResume, template, form.photoDataUrl);
+        setResume(generatedResume);
+        setIsFormOpen(false);
+        try {
         const saveResponse = await fetch("/api/resume-builder/submissions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -436,8 +440,9 @@ export function ResumeBuilder({ mode = "full" }: { mode?: "full" | "compact" | "
           const savePayload = await saveResponse.json().catch(() => ({}));
           throw new Error(savePayload.message || "Resume was generated but could not be saved.");
         }
-        setResume(generatedResume);
-        setIsFormOpen(false);
+        } catch {
+          setError("Your resume is ready to preview and download, but a copy could not be saved to Werkly. Download it now; your details have not been cleared.");
+        }
       } catch (generationError) {
         setResume(null);
         setError(generationError instanceof Error ? generationError.message : "Resume generation failed. Please try again.");
@@ -447,7 +452,11 @@ export function ResumeBuilder({ mode = "full" }: { mode?: "full" | "compact" | "
 
   const downloadPdf = async () => {
     if (!resume) return;
-    await printHtmlInCurrentPage(buildPdfMarkup(resume, template, form.photoDataUrl));
+    try {
+      await printHtmlInCurrentPage(buildPdfMarkup(resume, template, form.photoDataUrl));
+    } catch {
+      setError("The print preview could not open. Try again, or download the Word version. Your resume is still available below.");
+    }
   };
 
   const downloadWord = () => {
@@ -466,7 +475,7 @@ export function ResumeBuilder({ mode = "full" }: { mode?: "full" | "compact" | "
         <div className="pr-16"><p className="eyebrow">Resume Builder Form</p><h2 className="mt-3 text-3xl font-semibold leading-tight text-[var(--color-ink)]">Enter candidate details and generate the resume.</h2></div>
         <div className="mt-5 rounded-[1.25rem] border border-[var(--color-line)] bg-[var(--color-paper)] p-4">
           <p className="text-sm font-semibold text-[var(--color-ink)]">Personal Information included in resume</p>
-          <p className="mt-2 text-sm leading-6 text-[var(--color-muted)]">Email, phone, location, address, date of birth, nationality, gender, languages, LinkedIn, and portfolio are added automatically when you fill them here.</p>
+          <p className="mt-2 text-sm leading-6 text-[var(--color-muted)]">Only enter information you want included in your resume. Generating sends your details to Werkly and attempts to save a recruitment copy. Do not enter identity numbers, passwords or bank details. <Link href="/privacy-policy" className="underline">Read the privacy policy</Link>.</p>
         </div>
         <div className="mt-5 rounded-[1.25rem] border border-[var(--color-line)] bg-white p-4">
           <p className="eyebrow">Connect to Werkly</p>
@@ -581,8 +590,17 @@ export function ResumeBuilder({ mode = "full" }: { mode?: "full" | "compact" | "
               Build a polished resume with a layout that fits your profile.
             </h2>
             <p className="muted-copy mt-5 text-base leading-8 sm:text-lg">
-              Open the builder in a popup, fill in the candidate details, and keep the live resume preview on this page.
+              Enter your real experience, generate a draft, then check every detail in the preview before downloading.
             </p>
+            <div className="mt-5 text-left text-sm leading-7 text-[var(--color-muted)]">
+              <ol className="list-decimal space-y-2 pl-5">
+                <li>Prepare your contact details, employment dates, education and specific examples of your work. Personal details and a photo should only be included if you want them in the resume.</li>
+                <li>Open the form and generate your draft. Check names, dates, wording and page breaks; generated wording may need correction.</li>
+                <li>Choose Download PDF, then Save as PDF in your browser&apos;s print dialog. Download Word creates a .doc document; review its layout in your word processor.</li>
+                <li>Save a copy before leaving this page. Generating a resume sends your entered details to Werkly and attempts to save a recruitment copy; it is not a job application or a guarantee of selection.</li>
+              </ol>
+              <p className="mt-3"><Link href="/privacy-policy" className="underline">Read the privacy policy</Link> · <Link href="/career-guides/write-a-recruiter-friendly-resume" className="underline">See a resume content example</Link></p>
+            </div>
           </div>
 
           <div className="mt-8 flex justify-center no-print">
@@ -595,6 +613,7 @@ export function ResumeBuilder({ mode = "full" }: { mode?: "full" | "compact" | "
             </button>
           </div>
 
+          {error ? <p role="alert" className="mx-auto mt-4 max-w-3xl text-sm text-red-700">{error}</p> : null}
           <div className="mx-auto mt-8 max-w-5xl">
             {resume ? (
               <div className="space-y-4">
@@ -650,7 +669,8 @@ export function ResumeBuilder({ mode = "full" }: { mode?: "full" | "compact" | "
         <div className="mx-auto max-w-3xl text-center">
           <p className="eyebrow">Resume Builder</p>
           <h1 className="mt-4 text-5xl font-semibold leading-tight text-[var(--color-ink)]">Build a polished resume with a layout that fits your profile.</h1>
-          <p className="muted-copy mt-5 text-base leading-8 sm:text-lg">Open the builder in a popup, fill in the candidate details, and keep the live resume preview on this page.</p>
+          <p className="muted-copy mt-5 text-base leading-8 sm:text-lg">Enter your actual details, generate a draft and review it before downloading. Download PDF opens your browser&apos;s print dialog: choose Save as PDF. Download a copy before leaving this page.</p>
+          {error ? <p role="alert" className="mt-4 text-sm text-red-700">{error}</p> : null}
         </div>
 
         <div className="mt-10 flex justify-center no-print">

@@ -15,7 +15,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   let jobsError = "";
 
   try {
-    jobs = await getJobs();
+    jobs = (await getJobs()).filter(isJobIndexable);
   } catch (error) {
     jobsError = error instanceof Error ? error.message : "Unable to load public jobs.";
   }
@@ -76,7 +76,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
               <h2 className="mt-4 text-2xl font-semibold text-[var(--color-ink)]">
                 Public jobs could not be loaded.
               </h2>
-              <p className="mt-4 text-base leading-7 text-red-700">{jobsError}</p>
+              <p className="mt-4 text-base leading-7 text-red-700">Please try again later or email hr@werkly.in. We cannot confirm current vacancies while the service is unavailable.</p>
             </div>
           ) : jobs.length === 0 ? (
             <div className="accent-card p-8 text-center">

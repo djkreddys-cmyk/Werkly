@@ -32,12 +32,13 @@ export function isJobIndexable(job: JobSummary) {
     return true;
   }
 
-  const validThrough = new Date(job.lastDateToApply);
+  const validThrough = new Date(/^\d{4}-\d{2}-\d{2}$/.test(job.lastDateToApply)
+    ? `${job.lastDateToApply}T23:59:59.999+05:30`
+    : job.lastDateToApply);
   if (Number.isNaN(validThrough.getTime())) {
-    return true;
+    return false;
   }
 
-  validThrough.setHours(23, 59, 59, 999);
   return validThrough.getTime() >= Date.now();
 }
 
