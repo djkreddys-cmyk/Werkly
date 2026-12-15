@@ -815,7 +815,7 @@ export function AdminCandidatesPanel({
     setPage(1);
   }, [query, stageFilter, fieldFilter, skillFilter, locationFilter, experienceFilter, noticeFilter, languageFilter, genderFilter, recruiterFilter, clientFilter, jobFilter, websiteOnly, visibleApplications.length]);
 
-  const [pageSize, setPageSize] = useState(8);
+  const [pageSize, setPageSize] = useState(10);
   const pageCount = Math.max(1, Math.ceil(filteredApplications.length / pageSize));
   const activePage = Math.min(page, pageCount);
   const paginatedApplications = useMemo(
@@ -1658,34 +1658,14 @@ export function AdminCandidatesPanel({
       </section>
       ) : (
       <section id="job-applicants" className="accent-card scroll-mt-28 p-7">
-        <div className="flex flex-col gap-3 border-b border-[var(--color-line)] pb-4 md:flex-row md:items-center">
+        <div className="border-b border-[var(--color-line)] pb-3">
           <h2 className="shrink-0 text-xl font-semibold leading-tight text-[var(--color-ink)]">
             Candidates
           </h2>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-            <input
-              type="search"
-              aria-label="Search candidates"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search name, company, designation or job"
-              className="h-10 w-full min-w-0 max-w-lg rounded-lg border border-[var(--color-line)] bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)] md:flex-[1_1_14rem]"
-            />
-            {roleAccess.modules.reports && roleAccess.fields["reports.download"] ? (
-              <button
-                type="button"
-                onClick={handleApplicantDownload}
-                disabled={filteredApplications.length === 0}
-                className="h-10 rounded-lg bg-[var(--color-dark)] px-4 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)] disabled:cursor-not-allowed disabled:opacity-60 md:ml-auto"
-              >
-                Download Applicant Details
-              </button>
-            ) : null}
-          </div>
         </div>
 
         <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-[clamp(12rem,18vw,15rem)_minmax(0,1fr)]">
-          <aside aria-label="Candidate search filters" className="candidate-filter-sidebar min-w-0 self-start rounded-xl border border-[var(--color-line)] bg-white p-3 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto">
+          <aside aria-label="Candidate search filters" className="candidate-filter-sidebar min-w-0 rounded-xl border border-[var(--color-line)] bg-white p-3 lg:min-h-0 lg:overflow-y-auto lg:[contain:size]">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="font-semibold">Filters</h3>
               <button type="button" onClick={resetAdvancedFilters} className="text-sm font-semibold underline">Clear all</button>
@@ -1855,7 +1835,23 @@ export function AdminCandidatesPanel({
               </div>
             </details>
           </aside>
-          <div className="min-w-0">
+          <div className="min-w-0 lg:min-h-52">
+            <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+              <input
+                type="search"
+                aria-label="Search candidates"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search name, company, designation or job"
+                className="h-10 w-full min-w-0 max-w-sm rounded-lg border border-[var(--color-line)] bg-white px-3 text-sm text-slate-950 outline-none focus:border-[var(--color-dark)] sm:flex-[0_1_24rem]"
+              />
+              {roleAccess.modules.reports && roleAccess.fields["reports.download"] ? (
+                <button type="button" onClick={handleApplicantDownload} disabled={filteredApplications.length === 0}
+                  className="h-10 shrink-0 rounded-lg bg-[var(--color-dark)] px-4 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)] disabled:cursor-not-allowed disabled:opacity-60">
+                  Download Applicant Details
+                </button>
+              ) : null}
+            </div>
 
         {error ? <p className="mt-4 text-sm font-medium text-red-700">{error}</p> : null}
         {viewMessage ? (
@@ -1869,7 +1865,18 @@ export function AdminCandidatesPanel({
         ) : (
           <div className="overflow-hidden rounded-[1.6rem] border border-[var(--color-line)] bg-white">
             <div className="overflow-x-auto" role="region" aria-label="Candidate results table" tabIndex={0}>
-              <table className="w-full min-w-[1040px] table-fixed border-collapse [&_td]:px-2.5 [&_th]:px-2.5">
+              <table className="w-full min-w-[1160px] table-fixed border-collapse [&_td]:px-2.5 [&_th]:px-2.5">
+                <colgroup>
+                  <col className="w-[13%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[12%]" />
+                  {roleAccess.fields["candidates.resume"] && <col className="w-[7%]" />}
+                  <col className="w-[9%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[12%]" />
+                </colgroup>
                 <thead>
                   <tr className="sticky top-0 z-10 bg-[#f3f8f9] text-left shadow-[0_1px_0_var(--color-line)]">
                     {[
@@ -1886,9 +1893,7 @@ export function AdminCandidatesPanel({
                       <th
                         key={heading}
                         className={`whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)] ${
-                          heading === "Candidate" ? "sticky left-0 z-20 w-[142px] bg-[#f3f8f9] shadow-[1px_0_0_var(--color-line)]" : ""
-                        } ${
-                          heading === "Actions" ? "w-[190px]" : heading === "Contact" ? "w-[160px]" : heading === "Resume" ? "w-[88px]" : heading === "Stage" ? "w-[116px]" : heading === "Applied Date" ? "w-[108px]" : ""
+                          heading === "Candidate" ? "sticky left-0 z-20 bg-[#f3f8f9] shadow-[1px_0_0_var(--color-line)]" : ""
                         }`}
                       >
                         {heading}
@@ -1915,7 +1920,7 @@ export function AdminCandidatesPanel({
                         <button
                           type="button"
                           onClick={() => setEditingApplication(application)}
-                          className="font-semibold text-[var(--color-ink)] transition hover:text-[var(--color-dark)]"
+                          className="text-left font-semibold text-[var(--color-ink)] transition hover:text-[var(--color-dark)]"
                         >
                           {formatPersonName(application.candidateName)}
                         </button>
@@ -1968,9 +1973,10 @@ export function AdminCandidatesPanel({
                               <button
                                 type="button"
                                 onClick={() => void viewApplicationResume(application)}
-                                className="font-semibold text-[var(--color-accent-strong)] transition hover:text-[var(--color-dark)]"
+                                aria-label={`View resume for ${application.candidateName}`}
+                                className="whitespace-nowrap text-left font-semibold text-[var(--color-accent-strong)] transition hover:text-[var(--color-dark)]"
                               >
-                                View Resume
+                                View
                               </button>
                               <button
                                 type="button"
@@ -1986,7 +1992,7 @@ export function AdminCandidatesPanel({
                         </td>
                       ) : null}
                       <td className="px-4 py-4 text-sm">
-                        <span className="inline-flex rounded-full border border-[rgba(8,96,108,0.14)] bg-[rgba(8,96,108,0.05)] px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--color-dark)]">
+                        <span className="inline-block max-w-full rounded-full border border-[rgba(8,96,108,0.14)] bg-[rgba(8,96,108,0.05)] px-2 py-1 text-xs font-semibold leading-tight [overflow-wrap:normal] text-[var(--color-dark)]">
                           {labelizeStage(
                             (application.stage ?? "applied") as JobApplicationStage
                           )}
@@ -2088,8 +2094,9 @@ export function AdminCandidatesPanel({
             </div>
           </div>
         )}
+          </div>
         {!isLoading && filteredApplications.length > 0 ? (
-          <nav aria-label="Candidate results pagination" className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-line)] pt-3">
+          <nav aria-label="Candidate results pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-line)] pt-3 lg:col-start-2">
             <p role="status" className="muted-copy text-sm">
               Showing {(activePage - 1) * pageSize + 1}–{Math.min(activePage * pageSize, filteredApplications.length)} of{" "}
               {filteredApplications.length} candidates
@@ -2105,7 +2112,7 @@ export function AdminCandidatesPanel({
                   }}
                   className="rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
                 >
-                  {[8, 15, 25, 50].map((size) => (
+                  {[10, 15, 25, 50].map((size) => (
                     <option key={size} value={size}>
                       {size}
                     </option>
@@ -2132,7 +2139,6 @@ export function AdminCandidatesPanel({
             </div>
           </nav>
         ) : null}
-          </div>
         </div>
       </section>
       )}
