@@ -1160,10 +1160,10 @@ export function AdminDashboardOverview() {
   return (
     <div className="space-y-6">
       <section className="overflow-hidden rounded-[1.5rem] border border-[var(--color-line)] bg-white shadow-[0_18px_48px_rgba(15,23,42,0.06)]">
-        <div className="grid gap-0 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
-          <div className="bg-[linear-gradient(135deg,#073d46,#0f6571)] p-5 text-white sm:p-6">
+        <div className="grid grid-cols-1 gap-0 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+          <div className="min-w-0 bg-[linear-gradient(135deg,#073d46,#0f6571)] p-4 text-white sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="max-w-3xl">
+              <div className="min-w-0 max-w-3xl wrap-break-word">
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] text-white/70">
                   Live Operations
                 </p>
@@ -1184,7 +1184,7 @@ export function AdminDashboardOverview() {
               </span>
             </div>
 
-            <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {[
                 {
                   label: "Live Jobs",
@@ -1227,8 +1227,8 @@ export function AdminDashboardOverview() {
             </div>
           </div>
 
-          <div className="border-l border-[var(--color-line)] bg-[rgba(8,96,108,0.03)] p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 border-t border-[var(--color-line)] bg-[rgba(8,96,108,0.03)] p-4 sm:p-6 xl:border-l xl:border-t-0">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="eyebrow">Action Focus</p>
                 <h2 className="mt-2 text-lg font-semibold text-[var(--color-ink)]">
@@ -1472,7 +1472,7 @@ export function AdminDashboardOverview() {
       </section>
 
       {isEmployeeSession ? (
-        <section className="grid gap-5 xl:grid-cols-[0.92fr_1.08fr]">
+        <section className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
           <article className="accent-card p-5">
             <div>
               <p className="eyebrow">My Assigned Work</p>
@@ -1529,7 +1529,7 @@ export function AdminDashboardOverview() {
       ) : null}
 
       {isAdminView ? (
-        <section className="grid gap-5 xl:grid-cols-[0.94fr_1.06fr]">
+        <section className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
           <article className="accent-card p-5">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -1635,7 +1635,7 @@ export function AdminDashboardOverview() {
         </section>
       ) : null}
 
-      <section className="grid items-stretch gap-5 xl:grid-cols-[1.08fr_0.92fr]">
+      <section className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
         <article ref={queueSectionRef} className="accent-card flex h-full flex-col p-5">
           <div className="flex min-h-[112px] items-start justify-between gap-4">
             <div>
@@ -1865,7 +1865,7 @@ export function AdminDashboardOverview() {
         </article>
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[1.08fr_0.92fr]">
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
         <article className="accent-card p-5">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -1889,7 +1889,7 @@ export function AdminDashboardOverview() {
           ) : visibleJobs.length === 0 ? (
             <p className="muted-copy mt-6 text-sm">No jobs have been posted yet.</p>
           ) : (
-            <div className="mt-6 overflow-hidden rounded-[1.5rem] border border-[var(--color-line)]">
+            <div className="mt-6 overflow-x-auto rounded-[1.5rem] border border-[var(--color-line)]">
               <table className="w-full border-collapse bg-white">
                 <thead>
                   <tr className="bg-[rgba(8,96,108,0.05)] text-left">
@@ -1971,7 +1971,7 @@ export function AdminDashboardOverview() {
             metrics.recruiterSummary.length === 0 ? (
               <p className="muted-copy mt-6 text-sm">No employee summary is available yet.</p>
             ) : (
-              <div className="mt-6 overflow-hidden rounded-[1.5rem] border border-[var(--color-line)]">
+              <div className="mt-6 overflow-x-auto rounded-[1.5rem] border border-[var(--color-line)]">
                 <table className="w-full border-collapse bg-white">
                   <thead>
                     <tr className="bg-[rgba(8,96,108,0.05)] text-left">
@@ -2052,7 +2052,7 @@ export function AdminDashboardOverview() {
         </article>
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[1fr_1fr]">
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <article className="accent-card p-5">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -2093,7 +2093,7 @@ export function AdminDashboardOverview() {
           {employeeProductivity.length === 0 ? (
             <p className="muted-copy mt-6 text-sm">No productivity data is available yet.</p>
           ) : (
-            <div className="mt-6 overflow-hidden rounded-[1.5rem] border border-[var(--color-line)]">
+            <div className="mt-6 overflow-x-auto rounded-[1.5rem] border border-[var(--color-line)]">
               <table className="w-full border-collapse bg-white">
                 <thead>
                   <tr className="bg-[rgba(8,96,108,0.05)] text-left">

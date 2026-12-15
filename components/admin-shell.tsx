@@ -82,6 +82,7 @@ const moduleSections: Array<{
     items: [
       { href: "/admin/finance", label: "Core Finance" },
       { href: "/admin/finance/invoices", label: "Invoices" },
+      { href: "/admin/finance/invoices/paid", label: "Paid Invoices" },
     ],
   },
 ];
@@ -1173,13 +1174,13 @@ export function AdminShell({
                   </Link>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative flex w-full flex-wrap items-center gap-2.5 sm:static sm:w-auto">
                   {visibleSections.map((section) => {
                     const isActive = section.key === activeModuleKey;
                     const isExpanded = expandedModuleKey === section.key;
 
                     return (
-                      <div key={section.key} className="relative">
+                      <div key={section.key} className="sm:relative">
                         <button
                           type="button"
                           onClick={() => {
@@ -1201,7 +1202,7 @@ export function AdminShell({
                         </button>
 
                         {section.items.length && isExpanded ? (
-                          <div className="absolute left-0 top-full z-30 mt-3 min-w-[220px] overflow-hidden rounded-[1rem] border border-[rgba(255,255,255,0.14)] bg-[linear-gradient(180deg,rgba(9,68,76,0.99),rgba(7,52,59,0.99))] p-2 shadow-[0_22px_44px_rgba(3,18,22,0.34)] backdrop-blur">
+                          <div className="absolute inset-x-0 top-full z-30 mt-3 max-h-[50dvh] overflow-y-auto rounded-[1rem] border border-[rgba(255,255,255,0.14)] bg-[linear-gradient(180deg,rgba(9,68,76,0.99),rgba(7,52,59,0.99))] p-2 shadow-[0_22px_44px_rgba(3,18,22,0.34)] backdrop-blur sm:right-auto sm:min-w-[220px]">
                             {section.items.map((item) => (
                               <Link
                                 key={item.href}
@@ -1220,7 +1221,7 @@ export function AdminShell({
                 </div>
               </div>
               <div className="flex justify-start xl:ml-auto xl:min-w-[720px] xl:justify-end">
-                <div className="flex items-center gap-3">
+                <div className="relative flex w-full min-w-0 items-center gap-3 sm:static sm:w-auto">
                   <div className="relative hidden lg:block" ref={searchMenuRef}>
                     <div className="flex min-w-[320px] items-center gap-3 rounded-[1rem] border border-white/14 bg-[rgba(255,255,255,0.08)] px-4 py-3 text-white">
                       <SearchIcon className="h-4 w-4 text-white/70" />
@@ -1278,7 +1279,7 @@ export function AdminShell({
                       </div>
                     ) : null}
                   </div>
-                  <div className="relative" ref={notificationMenuRef}>
+                  <div className="shrink-0 sm:relative" ref={notificationMenuRef}>
                     <button
                       type="button"
                       onClick={() => {
@@ -1297,7 +1298,7 @@ export function AdminShell({
                     </button>
 
                     {isNotificationsOpen ? (
-                      <div className="absolute right-0 z-30 mt-3 w-[360px] overflow-hidden rounded-[1.15rem] border border-white/12 bg-[linear-gradient(180deg,rgba(9,68,76,0.99),rgba(7,52,59,0.99))] p-4 text-white shadow-[0_24px_60px_rgba(5,24,28,0.34)] backdrop-blur">
+                      <div className="absolute inset-x-0 top-full z-30 mt-3 max-h-[55dvh] overflow-y-auto rounded-[1.15rem] border border-white/12 bg-[linear-gradient(180deg,rgba(9,68,76,0.99),rgba(7,52,59,0.99))] p-4 text-white shadow-[0_24px_60px_rgba(5,24,28,0.34)] backdrop-blur sm:inset-x-auto sm:left-0 sm:top-auto sm:w-[360px] xl:left-auto xl:right-0">
                         <div className="flex items-start justify-between gap-4">
                           <div>
                             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/58">
@@ -1461,7 +1462,7 @@ export function AdminShell({
                     ) : null}
                   </div>
 
-                  <div className="relative" ref={profileMenuRef}>
+                  <div className="min-w-0 sm:relative" ref={profileMenuRef}>
                   <button
                     type="button"
                     onClick={() => {
@@ -1469,7 +1470,7 @@ export function AdminShell({
                       setExpandedModuleKey(null);
                       setIsProfileMenuOpen((current) => !current);
                     }}
-                    className="inline-flex items-center gap-3 rounded-[1rem] border border-white/14 bg-[rgba(255,255,255,0.08)] px-3 py-2 text-left text-white transition hover:border-[rgba(241,166,75,0.48)] hover:bg-[rgba(255,255,255,0.12)]"
+                    className="inline-flex max-w-full items-center gap-3 rounded-[1rem] border border-white/14 bg-[rgba(255,255,255,0.08)] px-3 py-2 text-left text-white transition hover:border-[rgba(241,166,75,0.48)] hover:bg-[rgba(255,255,255,0.12)]"
                   >
                     <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[rgba(241,166,75,0.18)] text-sm font-semibold tracking-[0.12em] text-[var(--color-accent)]">
                       {getInitials(authName)}
@@ -1488,7 +1489,7 @@ export function AdminShell({
                   </button>
 
                   {isProfileMenuOpen ? (
-                    <div className="absolute right-0 z-30 mt-3 w-[320px] overflow-hidden rounded-[1.15rem] border border-white/12 bg-[linear-gradient(180deg,rgba(9,68,76,0.99),rgba(7,52,59,0.99))] p-4 text-white shadow-[0_24px_60px_rgba(5,24,28,0.34)] backdrop-blur">
+                    <div className="absolute inset-x-0 top-full z-30 mt-3 max-h-[55dvh] overflow-y-auto rounded-[1.15rem] border border-white/12 bg-[linear-gradient(180deg,rgba(9,68,76,0.99),rgba(7,52,59,0.99))] p-4 text-white shadow-[0_24px_60px_rgba(5,24,28,0.34)] backdrop-blur sm:inset-x-auto sm:left-0 sm:top-auto sm:w-[320px] xl:left-auto xl:right-0">
                       <div className="rounded-[1rem] border border-white/10 bg-white/7 p-4">
                         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/58">
                           Login Details
@@ -1582,7 +1583,7 @@ export function AdminShell({
               </div>
             </div>
 
-            <div className="px-4 py-4 sm:px-5">{children}</div>
+            <div className="min-w-0 px-3 py-4 sm:px-5">{children}</div>
           </section>
         </main>
         {isChangePasswordOpen ? (

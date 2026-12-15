@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { AdminClientInvoicesPanel } from "@/components/admin-client-invoices-panel";
 import {
   calculateGstBreakup,
@@ -120,7 +121,7 @@ function emptyBankAccountForm(): BankAccountForm {
   };
 }
 
-type FinancePanelView = "core" | "invoices";
+type FinancePanelView = "core" | "invoices" | "paid";
 
 export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }) {
   const [invoices, setInvoices] = useState<FinanceInvoiceRecord[]>([]);
@@ -135,6 +136,7 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
   }));
   const [bankForm, setBankForm] = useState<BankAccountForm>(() => emptyBankAccountForm());
   const [search, setSearch] = useState("");
+  const [loadingInvoices, setLoadingInvoices] = useState(true);
   const [token, setToken] = useState("");
   const [authType, setAuthType] = useState("");
   const [authRole, setAuthRole] = useState("");
@@ -165,7 +167,7 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
     try {
       const store = await readFinanceStoreFromBackend(token || window.localStorage.getItem("werklyAdminToken") || "");
       applyFinanceStore(store);
-      if (!hasFinanceStoreData(store)) {
+      if (view !== "paid" && !hasFinanceStoreData(store)) {
         const localStore = readFinanceStoreRecovery();
         if (hasFinanceStoreData(localStore)) {
           const migratedStore = await writeFinanceStoreToBackend(localStore, token || window.localStorage.getItem("werklyAdminToken") || "");
@@ -179,6 +181,8 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
       const fallbackStore = readFinanceStoreRecovery();
       applyFinanceStore(fallbackStore);
       setMessage(error instanceof Error ? error.message : "Unable to load finance records.");
+    } finally {
+      setLoadingInvoices(false);
     }
   }
 
@@ -210,11 +214,14 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
 
   const filteredInvoices = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
+    const visibleInvoices = view === "paid"
+      ? invoices.filter((invoice) => invoice.paymentStatus === "paid")
+      : invoices;
     if (!normalizedSearch) {
-      return invoices;
+      return visibleInvoices;
     }
 
-    return invoices.filter((invoice) =>
+    return visibleInvoices.filter((invoice) =>
       [
         invoice.invoiceNo,
         invoice.clientName,
@@ -226,7 +233,7 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
         .toLowerCase()
         .includes(normalizedSearch)
     );
-  }, [invoices, search]);
+  }, [invoices, search, view]);
 
   const totals = useMemo(() => {
     const invoiceTotal = invoices.reduce((sum, invoice) => sum + invoice.total, 0);
@@ -561,6 +568,7 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
 
   const isCoreView = view === "core";
   const isInvoicesView = view === "invoices";
+  const isPaidView = view === "paid";
   const paymentModalInvoice = paymentModalInvoiceId
     ? invoices.find((invoice) => invoice.id === paymentModalInvoiceId)
     : undefined;
@@ -571,6 +579,12 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
 
   return (
     <div className="space-y-6">
+      {(isInvoicesView || isPaidView) && (
+        <nav aria-label="Invoice views" className="flex flex-wrap gap-2">
+          <Link href="/admin/finance/invoices" aria-current={isInvoicesView ? "page" : undefined} className="rounded border px-4 py-2 text-sm font-semibold aria-[current=page]:bg-[var(--color-dark)] aria-[current=page]:text-white">All Invoices</Link>
+          <Link href="/admin/finance/invoices/paid" aria-current={isPaidView ? "page" : undefined} className="rounded border px-4 py-2 text-sm font-semibold aria-[current=page]:bg-[var(--color-dark)] aria-[current=page]:text-white">Paid Invoices</Link>
+        </nav>
+      )}
       {isInvoicesView ? (
         <AdminClientInvoicesPanel
           invoiceToLoad={invoiceToLoad}
@@ -767,12 +781,12 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
         </>
       ) : null}
 
-      {isInvoicesView ? (
+      {isInvoicesView || isPaidView ? (
       <section className="accent-card p-7">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="section-eyebrow">Invoice Payments</p>
-            <h3 className="mt-3 text-xl font-semibold text-[var(--color-ink)]">Receivables register</h3>
+            <h3 className="mt-3 text-xl font-semibold text-[var(--color-ink)]">{isPaidView ? "Paid invoice register" : "Receivables register"}</h3>
           </div>
           <label className="w-full max-w-md space-y-2">
             <span className="section-eyebrow">Search</span>
@@ -780,14 +794,29 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
           </label>
         </div>
 
-        {filteredInvoices.length === 0 ? (
+        {loadingInvoices ? (
+          <p role="status" className="mt-6 text-sm text-[var(--color-muted)]">Loading invoices…</p>
+        ) : filteredInvoices.length === 0 ? (
           <div className="mt-6 rounded-[1rem] border border-dashed border-[var(--color-border)] bg-[var(--color-soft)] p-8 text-center">
-            <p className="font-semibold text-[var(--color-ink)]">No finance invoices yet.</p>
-            <p className="mt-2 text-sm text-[var(--color-muted)]">Generate an invoice above and it will appear here automatically.</p>
+            <p className="font-semibold text-[var(--color-ink)]">{search.trim() ? "No invoices match your search." : isPaidView ? "No paid invoices found." : "No finance invoices yet."}</p>
+            {!search.trim() && <p className="mt-2 text-sm text-[var(--color-muted)]">{isPaidView ? "Invoices appear here after their Paid status is saved in All Invoices." : "Generate an invoice above and it will appear here automatically."}</p>}
           </div>
         ) : (
           <div className="mt-6 space-y-4">
             {filteredInvoices.map((invoice) => {
+              if (isPaidView) {
+                return (
+                  <div key={invoice.id} className="flex flex-wrap items-center justify-between gap-4 rounded-[1rem] border border-[var(--color-border)] bg-white p-4">
+                    <div className="min-w-0 wrap-anywhere">
+                      <p className="font-semibold">{invoice.invoiceNo} · Paid</p>
+                      <p className="text-sm">{invoice.clientName}</p>
+                      <p className="mt-1 text-sm">Received: {formatCurrency(invoice.amountReceived ?? invoice.total)} · Payment date: {invoice.paymentDate ? formatDate(invoice.paymentDate) : "Not recorded"}</p>
+                      {invoice.paymentReference && <p className="text-sm">Reference: {invoice.paymentReference}</p>}
+                    </div>
+                    <button type="button" className="rounded border px-4 py-2 text-sm font-semibold" aria-label={`Print invoice ${invoice.invoiceNo}`} onClick={() => handlePrint(invoice)}>Print</button>
+                  </div>
+                );
+              }
               const draft = paymentDrafts[invoice.id] || makePaymentDraft(invoice, primaryBankAccountId);
               return (
                 <div key={invoice.id} className="rounded-[1rem] border border-[var(--color-border)] bg-white p-4">
