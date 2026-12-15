@@ -32,7 +32,7 @@ export function JobFlyerButton({ job }: { job: JobSummary }) {
     <dialog ref={dialog} aria-label={`Job flyer for ${job.title}`} className="fixed inset-0 m-auto max-h-[90dvh] w-[min(94vw,650px)] overflow-auto rounded-xl bg-white p-5 backdrop:bg-black/60">
       <div className="mb-4 flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">Job promotional flyer</h2><button type="button" onClick={() => dialog.current?.close()} className="rounded border px-3 py-2">Close</button></div>
       {busy && <p role="status">Preparing flyer…</p>}{error && <p role="alert" className="text-red-700">{error}</p>}
-      <p className="mb-3 text-sm text-slate-600">Square social post · 1080 × 1080. Upload the PNG at its original ratio without zooming or cropping. Previously posted images will not update automatically.</p>
+      <p className="mb-3 text-sm text-slate-600">Portrait social post · 1080 × 1440 (3:4). Choose Original when uploading to preserve the full flyer. Previously posted images will not update automatically.</p>
       {/* Canvas export is already a complete raster image. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {preview && <img src={preview} alt={`Promotional flyer for ${job.title}`} className="mx-auto h-auto w-full max-w-[432px]" />}
