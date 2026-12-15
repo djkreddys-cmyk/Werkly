@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { applicantFieldOptions, CandidateFieldFilter, CandidateSalaryFilter, compensationFields, emptyCandidateFieldFilter, matchesCandidateField, readCandidateFieldFilter } from "@/components/candidate-field-filter";
-import Link from "next/link";
 import { useCrmAccessControl } from "@/hooks/use-crm-access-control";
 import {
   type JobApplication,
@@ -1520,27 +1519,13 @@ export function AdminCandidatesPanel({
       ) : null}
       {roleAccess.modules.candidates ? (
         <div className="space-y-6">
-      {!isMatchingView && (
-      <section className="flex flex-wrap items-end gap-4 border-b border-[var(--color-line)] pb-4">
-        <p role="status" className="pb-2 text-sm text-[var(--color-muted)]">
-          {isLoading ? "Loading applicants…" : error ? "Could not load applicants" : `${filteredApplications.length} matching ${jobFilter === "all" ? "profiles" : "applications"}`}
-        </p>
-        <a href="#job-applicants" className="pb-2 text-sm font-semibold text-[var(--color-dark)] underline">View filtered applicants</a>
-        <Link href="/admin/candidates/matching" className="pb-2 text-sm font-semibold text-[var(--color-dark)] underline">Matching Candidates</Link>
-      </section>
-      )}
-
       {isMatchingView ? (
       <section className="accent-card p-7">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="eyebrow">Auto Candidate Matching</p>
-            <h2 className="mt-4 text-3xl font-semibold leading-tight text-[var(--color-ink)]">
-              Match candidates to an open job with score reasons.
+            <h2 className="text-xl font-semibold leading-tight text-[var(--color-ink)]">
+              Matching Candidates
             </h2>
-            <p className="muted-copy mt-3 max-w-3xl text-base leading-7">
-              Scores use role, skills, location, experience, resume availability, and salary fit from the current CRM data.
-            </p>
           </div>
           <div className="grid w-full gap-3 md:grid-cols-2 lg:max-w-2xl">
             <select
@@ -1674,13 +1659,9 @@ export function AdminCandidatesPanel({
       <section id="job-applicants" className="accent-card scroll-mt-28 p-7">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="eyebrow">Job Applicants</p>
-            <h2 className="mt-4 text-3xl font-semibold leading-tight text-[var(--color-ink)]">
-              Review candidates who applied for active jobs.
+            <h2 className="text-xl font-semibold leading-tight text-[var(--color-ink)]">
+              Job Applicants
             </h2>
-            <p className="muted-copy mt-3 max-w-3xl text-base leading-7">
-              Search job applicants, move them between pipeline stages, and keep recruiter ownership visible in one table.
-            </p>
           </div>
 
           <div className="grid w-full min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] xl:items-end">

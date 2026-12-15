@@ -404,15 +404,6 @@ export function AdminShell({
       href: "/admin/leaves",
     };
   }).filter((section): section is (typeof moduleSections)[number] => Boolean(section && section.items.length > 0));
-  const activeSection =
-    visibleSections.find((section) => section.key === activeModuleKey) ??
-    visibleSections[0] ?? {
-      key: "dashboard",
-      label: "Dashboard",
-      href: "/admin",
-      description: "CRM workspace",
-      items: [],
-    };
 
   useEffect(() => {
     setIsHydrated(true);
@@ -884,22 +875,7 @@ export function AdminShell({
 
         <main className="mx-auto w-full max-w-none px-3 py-5 sm:px-4 sm:py-6 lg:px-5 2xl:px-6">
           <section className="crm-panel overflow-hidden">
-            <div className="crm-page-header border-b border-[var(--color-line)] px-6 py-6 sm:px-8">
-              <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-                <div className="max-w-3xl">
-                  <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[var(--color-accent-strong)]">
-                      {eyebrow}
-                    </p>
-                    <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-semibold leading-tight text-[var(--color-ink)] sm:text-4xl">
-                      {title}
-                    </h1>
-                    <p className="mt-3 max-w-2xl text-sm leading-7 text-[var(--color-muted)] sm:text-base">
-                      {description}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
+              <h1 className="sr-only">{title}</h1>
               <div className="px-4 py-6 sm:px-5 sm:py-8 lg:px-6">
                 <div className="rounded-[1.25rem] border border-[var(--color-line)] bg-white p-6">
                   <p className="muted-copy text-sm">Loading workspace...</p>
@@ -1558,33 +1534,11 @@ export function AdminShell({
 
         <main className="mx-auto w-full max-w-none px-3 py-3 sm:px-4 lg:px-5 2xl:px-6">
           <section className="crm-panel overflow-hidden">
-            <div className="crm-page-header border-b border-[var(--color-line)] px-4 py-4 sm:px-5">
-              <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-                <div className="max-w-3xl">
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[var(--color-accent-strong)]">
-                  {eyebrow}
-                </p>
-                <h1 className="mt-2 font-[family-name:var(--font-display)] text-2xl font-semibold leading-tight text-[var(--color-ink)] sm:text-3xl">
-                  {title}
-                </h1>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--color-muted)]">
-                  {description}
-                </p>
-                <div id="admin-page-header-actions" />
-              </div>
-
-                <div className="flex flex-wrap gap-2 xl:max-w-[360px] xl:justify-end">
-                  <span className="rounded-lg border border-[rgba(8,96,108,0.12)] bg-[rgba(8,96,108,0.06)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-dark)]">
-                    {activeSection.label}
-                  </span>
-                  <span className="rounded-lg border border-[rgba(190,72,26,0.12)] bg-[rgba(190,72,26,0.06)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-accent-strong)]">
-                    {displayRole}
-                  </span>
-                </div>
-              </div>
+            <h1 className="sr-only">{title}</h1>
+            <div className="min-w-0 px-3 py-4 sm:px-5">
+              <div id="admin-page-header-actions" className="mb-3 empty:hidden" />
+              {children}
             </div>
-
-            <div className="min-w-0 px-3 py-4 sm:px-5">{children}</div>
           </section>
         </main>
         {isChangePasswordOpen ? (
