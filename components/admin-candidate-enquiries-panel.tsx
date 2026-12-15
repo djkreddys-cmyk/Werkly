@@ -1,5 +1,7 @@
 "use client";
 
+import { emptyCandidateFieldFilter, enquiryFieldOptions, matchesCandidateField, type CandidateFieldFilterValue } from "@/components/candidate-field-filter";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CandidateEnquiry, CandidateEnquiryPayload } from "@/lib/jobs";
 import { formatPersonName } from "@/lib/format";
@@ -134,7 +136,7 @@ function mapImportRow(headers: string[], row: string[]): CandidateEnquiryPayload
   };
 }
 
-export function AdminCandidateEnquiriesPanel() {
+export function AdminCandidateEnquiriesPanel({ websiteOnly = false, fieldFilter = emptyCandidateFieldFilter }: { websiteOnly?: boolean; fieldFilter?: CandidateFieldFilterValue }) {
   const [token] = useState(
     typeof window !== "undefined"
       ? window.localStorage.getItem("werklyAdminToken") ?? ""
@@ -394,11 +396,14 @@ export function AdminCandidateEnquiriesPanel() {
 
   const filteredEnquiries = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
+    const sourceEnquiries = (websiteOnly
+      ? enquiries.filter((enquiry) => enquiry.sourceType === "website_candidate_enquiry")
+      : enquiries).filter((enquiry) => matchesCandidateField(enquiry, fieldFilter, enquiryFieldOptions));
     if (!trimmed) {
-      return enquiries;
+      return sourceEnquiries;
     }
 
-    return enquiries.filter((enquiry) =>
+    return sourceEnquiries.filter((enquiry) =>
       [
         enquiry.candidateName,
         enquiry.candidateEmail,
@@ -414,7 +419,7 @@ export function AdminCandidateEnquiriesPanel() {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(trimmed))
     );
-  }, [enquiries, query]);
+  }, [enquiries, query, websiteOnly, fieldFilter]);
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(filteredEnquiries.length / pageSize));
   const activePage = Math.min(page, pageCount);

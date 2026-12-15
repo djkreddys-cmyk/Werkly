@@ -60,6 +60,7 @@ const moduleSections: Array<{
     description: "Job applicants and website enquiries",
     items: [
       { href: "/admin/candidates", label: "Candidates" },
+      { href: "/admin/candidates/matching", label: "Matching Candidates" },
       { href: "/admin/interviews", label: "Interview Scheduler" },
       { href: "/admin/reports/candidates", label: "Reports" },
     ],

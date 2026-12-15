@@ -7,10 +7,8 @@ import {
   calculateGstBreakup,
   formatFinanceBankAccountLabel,
   invoiceNumberFromInvoices,
-  mergeFinanceStoreWithFallback,
   readFinanceBankAccounts,
   readFinanceInvoices,
-  readFinanceStoreRecovery,
   readFinanceStoreFromBackend,
   writeFinanceStoreToBackend,
   type FinanceBankAccountRecord,
@@ -263,11 +261,8 @@ export function AdminClientInvoicesPanel({
   }, []);
 
   const loadFinanceDetails = useCallback(async (nextToken: string, requireServer = false) => {
-    const recoveryStore = readFinanceStoreRecovery();
-
     try {
-      const loadedStore = await readFinanceStoreFromBackend(nextToken);
-      const store = mergeFinanceStoreWithFallback(loadedStore, recoveryStore);
+      const store = await readFinanceStoreFromBackend(nextToken);
       applyFinanceDetails(store);
       setFinanceLoadState("ready");
       return store;
@@ -276,10 +271,7 @@ export function AdminClientInvoicesPanel({
       if (requireServer) {
         throw new Error("The finance register could not be loaded. No changes were saved. Retry loading before saving or deleting an invoice.");
       }
-      if (recoveryStore.invoices.length || recoveryStore.bankAccounts.length) {
-        applyFinanceDetails(recoveryStore);
-      }
-      return recoveryStore;
+      return undefined;
     }
   }, [applyFinanceDetails]);
 
@@ -589,7 +581,14 @@ export function AdminClientInvoicesPanel({
     const selectedLines = lines.filter((line) => line.selected);
     const financeInvoiceId = buildFinanceInvoiceId(invoiceClient.id);
     const store = await loadFinanceDetails(token, true);
+    if (!store) throw new Error("Unable to load the shared finance register.");
     const existingInvoice = store.invoices.find((invoice) => invoice.id === financeInvoiceId);
+    const editingId = generatedInvoiceId || invoiceToLoad?.id;
+    const sameNumber = store.invoices.find((invoice) => String(invoice.invoiceNo || "").trim().toLowerCase() === invoiceNo.trim().toLowerCase());
+    if ((existingInvoice && existingInvoice.id !== editingId) ||
+        (sameNumber && sameNumber.id !== financeInvoiceId)) {
+      throw new Error("This invoice number is already in use. Review the shared invoice register and use a new number.");
+    }
     const defaultBankAccount = selectedBankAccount || getDefaultBankAccount(store.bankAccounts);
     const generatedBy =
       window.localStorage.getItem("werklyAdminEmail") ||
@@ -698,6 +697,7 @@ export function AdminClientInvoicesPanel({
 
     try {
       const store = await loadFinanceDetails(token, true);
+      if (!store) throw new Error("Unable to load the shared finance register.");
       const invoiceId = generatedInvoiceId || buildFinanceInvoiceId(selectedClientId);
       const savedStore = await writeFinanceStoreToBackend(
         {
@@ -791,7 +791,7 @@ export function AdminClientInvoicesPanel({
         {(crmLoadError || financeLoadState === "failed") && (
           <div role="alert" className="mt-5 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
             {crmLoadError && <p>Could not load CRM {crmLoadError}. Invoice generation needs all CRM data; previously saved invoices are loaded separately.</p>}
-            {financeLoadState === "failed" && <p>Could not load the finance register or bank details from the server. Any records available in this browser may be recovery copies.</p>}
+            {financeLoadState === "failed" && <p>Could not load the shared finance register or bank details. Retry before saving changes.</p>}
             <button type="button" disabled={isLoading} className="rounded border px-3 py-2 font-semibold disabled:opacity-50" onClick={() => setReloadVersion((value) => value + 1)}>Retry loading</button>
           </div>
         )}

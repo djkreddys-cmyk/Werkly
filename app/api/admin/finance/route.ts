@@ -1,51 +1,34 @@
 import { NextResponse } from "next/server";
-import { hasFinanceStoreData, type FinanceStore } from "@/lib/finance";
-import { readServerFinanceStore, writeServerFinanceStore } from "@/lib/server-finance-store";
 
-function getToken(request: Request) {
-  return request.headers.get("authorization")?.replace("Bearer ", "").trim();
-}
-
-function requireToken(request: Request) {
-  const token = getToken(request);
-  if (!token) {
-    throw new Error("Admin token is required.");
+async function forwardFinanceRequest(request: Request) {
+  const headers = { "Cache-Control": "private, no-store" };
+  const authorization = request.headers.get("authorization");
+  if (!authorization?.startsWith("Bearer ")) {
+    return NextResponse.json({ message: "Admin sign-in is required." }, { status: 401, headers });
   }
-  return token;
-}
-
-export async function GET(request: Request) {
+  const base = (process.env.RAILWAY_API_BASE_URL || process.env.NEXT_PUBLIC_RAILWAY_API_BASE_URL || "").replace(/\/$/, "");
+  if (!base) {
+    return NextResponse.json({ message: "The shared finance service is not configured." }, { status: 503, headers });
+  }
   try {
-    requireToken(request);
-    const store = await readServerFinanceStore();
-    return NextResponse.json(store);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to load finance records.";
-    return NextResponse.json({ message }, { status: message.includes("token") ? 401 : 500 });
+    const upstream = await fetch(`${base}/admin/finance`, {
+      method: request.method,
+      headers: { Authorization: authorization, "Content-Type": "application/json" },
+      body: request.method === "GET" ? undefined : await request.text(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const isJson = upstream.headers.get("content-type")?.includes("application/json");
+    if (!isJson) {
+      return NextResponse.json({ message: "The shared finance service is unavailable." }, { status: 502, headers });
+    }
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers: { ...headers, "Content-Type": "application/json" },
+    });
+  } catch {
+    return NextResponse.json({ message: "The shared finance service could not be reached. Please retry." }, { status: 502, headers });
   }
 }
 
-export async function PUT(request: Request) {
-  try {
-    requireToken(request);
-    const payload = (await request.json()) as FinanceStore;
-    const savedStore = await writeServerFinanceStore(payload);
-    return NextResponse.json(savedStore);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to save finance records.";
-    return NextResponse.json({ message }, { status: message.includes("token") ? 401 : 500 });
-  }
-}
-
-export async function POST(request: Request) {
-  try {
-    requireToken(request);
-    const payload = (await request.json()) as FinanceStore;
-    const current = await readServerFinanceStore();
-    const savedStore = hasFinanceStoreData(current) ? current : await writeServerFinanceStore(payload);
-    return NextResponse.json(savedStore);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to migrate finance records.";
-    return NextResponse.json({ message }, { status: message.includes("token") ? 401 : 500 });
-  }
-}
+export { forwardFinanceRequest as GET, forwardFinanceRequest as PUT, forwardFinanceRequest as POST };

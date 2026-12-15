@@ -107,6 +107,7 @@ export type FinanceExpenditureRecord = {
 };
 
 export type FinanceStore = {
+  revision?: number;
   invoices: FinanceInvoiceRecord[];
   bankAccounts: FinanceBankAccountRecord[];
   income: FinanceIncomeRecord[];
@@ -340,35 +341,39 @@ export async function readFinanceStoreFromBackend(token?: string): Promise<Finan
   if (!response.ok) {
     throw new Error(result.message || "Unable to load finance records.");
   }
-  const store = mergeFinanceStoreWithFallback(normalizeFinanceStore(result), readFinanceStoreRecovery());
-  writeLocalFinanceStore(store);
-  return store;
+  return readSharedFinanceSnapshot(result);
+}
+
+function readSharedFinanceSnapshot(result: Partial<FinanceStore>): FinanceStore {
+  if (!Number.isSafeInteger(result.revision) || Number(result.revision) < 0) {
+    throw new Error("The shared finance register is not ready. No browser records were changed.");
+  }
+  return { ...normalizeFinanceStore(result), revision: result.revision };
+}
+
+async function sendFinanceRecords(store: FinanceStore, method: "PUT" | "POST", token?: string) {
+  if (!token) throw new Error("Admin sign-in is required.");
+  const response = await fetch("/api/admin/finance", {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ ...normalizeFinanceStore(store), revision: store.revision }),
+  });
+  const result = await response.json() as Partial<FinanceStore> & { message?: string; importedCount?: number };
+  if (!response.ok) throw new Error(result.message || "Unable to save finance records.");
+  const snapshot = readSharedFinanceSnapshot(result);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("werkly-finance-store-updated"));
+  }
+  return { ...snapshot, importedCount: result.importedCount ?? 0 };
 }
 
 export async function writeFinanceStoreToBackend(store: FinanceStore, token?: string): Promise<FinanceStore> {
-  if (typeof window === "undefined") {
-    return normalizeFinanceStore(store);
+  if (!Number.isSafeInteger(store.revision) || Number(store.revision) < 0) {
+    throw new Error("Refresh the shared finance register before saving.");
   }
+  return sendFinanceRecords(store, "PUT", token);
+}
 
-  const normalizedStore = normalizeFinanceStore(store);
-  writeLocalFinanceStore(normalizedStore, { notify: true });
-  try {
-    const response = await fetch("/api/admin/finance", {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(normalizedStore),
-    });
-    const result = (await response.json()) as Partial<FinanceStore> & { message?: string };
-    if (!response.ok) {
-      throw new Error(result.message || "Unable to save finance records.");
-    }
-    const savedStore = mergeFinanceStoreWithFallback(normalizeFinanceStore(result), normalizedStore);
-    writeLocalFinanceStore(savedStore, { notify: true });
-    return savedStore;
-  } catch (error) {
-    throw new Error(error instanceof Error ? `Finance records could not be saved to the server: ${error.message}. A local recovery copy is retained; please retry.` : "Finance records could not be saved to the server. A local recovery copy is retained; please retry.");
-  }
+export async function importLocalFinanceRecovery(token: string) {
+  return sendFinanceRecords(readFinanceStoreRecovery(), "POST", token);
 }

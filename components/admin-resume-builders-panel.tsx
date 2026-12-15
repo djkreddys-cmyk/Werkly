@@ -1,5 +1,7 @@
 "use client";
 
+import { emptyCandidateFieldFilter, matchesCandidateField, resumeFieldOptions, type CandidateFieldFilterValue } from "@/components/candidate-field-filter";
+
 import { useEffect, useMemo, useState } from "react";
 import type { ResumeBuilderSubmission } from "@/lib/jobs";
 import { formatPersonName } from "@/lib/format";
@@ -121,7 +123,7 @@ function formatDateTime(value?: string) {
   });
 }
 
-export function AdminResumeBuildersPanel() {
+export function AdminResumeBuildersPanel({ fieldFilter = emptyCandidateFieldFilter }: { fieldFilter?: CandidateFieldFilterValue }) {
   const [token] = useState(
     typeof window !== "undefined"
       ? window.localStorage.getItem("werklyAdminToken") ?? ""
@@ -189,11 +191,12 @@ export function AdminResumeBuildersPanel() {
 
   const filteredSubmissions = useMemo(() => {
     const needle = query.trim().toLowerCase();
+    const fieldMatches = submissions.filter((item) => matchesCandidateField(item, fieldFilter, resumeFieldOptions));
     if (!needle) {
-      return submissions;
+      return fieldMatches;
     }
 
-    return submissions.filter((item) =>
+    return fieldMatches.filter((item) =>
       [
         item.candidateName,
         item.candidateEmail,
@@ -208,7 +211,7 @@ export function AdminResumeBuildersPanel() {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(needle))
     );
-  }, [query, submissions]);
+  }, [query, submissions, fieldFilter]);
 
   function decodeStoredResume(item?: ResumeBuilderSubmission | null) {
     const regeneratedMarkup = getRegeneratedResumeMarkup(item);

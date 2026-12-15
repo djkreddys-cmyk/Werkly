@@ -314,6 +314,34 @@ body {
   background: #f8fafb;
 }
 
+.candidate-filter-sidebar details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  list-style: none;
+  min-height: 1.5rem;
+}
+
+.candidate-filter-sidebar details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.candidate-filter-sidebar details > summary::after {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  flex: none;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+  margin-right: 0.15rem;
+}
+
+.candidate-filter-sidebar details[open] > summary::after {
+  transform: rotate(225deg);
+}
+
 .crm-erp main .accent-card,
 .crm-erp main .soft-panel {
   background: transparent;

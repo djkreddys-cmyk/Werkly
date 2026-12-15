@@ -14,6 +14,7 @@ function getSavedViewTimestamp(view: SavedViewRecord) {
 }
 
 function isRetainedSavedView(view: SavedViewRecord) {
+  if (view.moduleKey === "candidates") return true;
   const timestamp = getSavedViewTimestamp(view);
   if (timestamp === null) {
     return true;

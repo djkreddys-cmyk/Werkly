@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { applicantFieldOptions, CandidateFieldFilter, CandidateSalaryFilter, compensationFields, emptyCandidateFieldFilter, matchesCandidateField, readCandidateFieldFilter } from "@/components/candidate-field-filter";
+import Link from "next/link";
 import { useCrmAccessControl } from "@/hooks/use-crm-access-control";
 import {
   type JobApplication,
@@ -11,6 +13,8 @@ import type { ClientRecord, EmployeeRecord } from "@/lib/crm";
 import type { JobSummary } from "@/lib/jobs";
 import type { SavedViewRecord } from "@/lib/workflow";
 import { formatPersonName } from "@/lib/format";
+import { candidateFilterStorageScope } from "@/lib/candidate-filter-storage";
+import { isJobIndexable } from "@/lib/seo";
 import { AdminJobIdTrigger } from "@/components/admin-job-id-trigger";
 import { AdminCandidateEditModal } from "@/components/admin-candidate-edit-modal";
 import { TableActionMenu } from "@/components/table-action-menu";
@@ -178,6 +182,20 @@ function includesSearch(value: unknown, search: string) {
   return !search || normalizeSearchText(String(value ?? "")).includes(search);
 }
 
+function matchesCandidateExperience(value: string | undefined, filter: string) {
+  if (!filter.includes("..")) return includesSearch(value, filter);
+  const [minimum, maximum] = filter.split("..");
+  const input = normalizeSearchText(value);
+  const parts = input.match(/^(?:(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?|y)\s*[, ]*)?(?:(\d+(?:\.\d+)?)\s*(?:months?|mos?|m))?\s*\+?$/);
+  const plainYears = input.match(/^(\d+(?:\.\d+)?)\s*\+?$/);
+  const years = plainYears
+    ? Number(plainYears[1])
+    : parts && (parts[1] || parts[2])
+      ? Number(parts[1] || 0) + Number(parts[2] || 0) / 12
+      : undefined;
+  return years !== undefined && (!minimum || years >= Number(minimum)) && (!maximum || years <= Number(maximum));
+}
+
 function extractFirstNumber(value?: string) {
   const match = String(value || "").match(/\d+(?:\.\d+)?/);
   return match ? Number(match[0]) : 0;
@@ -273,7 +291,18 @@ function scoreCandidateForJob(application: JobApplication, job: JobSummary) {
   };
 }
 
-export function AdminCandidatesPanel() {
+export function AdminCandidatesPanel({
+  websiteOnly = false,
+  view = "applicants",
+  sourceFilter,
+  onApplicantSourceChange,
+}: {
+  websiteOnly?: boolean;
+  view?: "applicants" | "matching";
+  sourceFilter?: ReactNode;
+  onApplicantSourceChange?: (websiteOnly: boolean) => void;
+}) {
+  const isMatchingView = view === "matching";
   const [token] = useState(
     typeof window !== "undefined"
       ? window.localStorage.getItem("werklyAdminToken") ?? ""
@@ -302,10 +331,11 @@ export function AdminCandidatesPanel() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
+  const [filterStorageReady, setFilterStorageReady] = useState(false);
+  const [fieldFilter, setFieldFilter] = useState(emptyCandidateFieldFilter);
   const [skillFilter, setSkillFilter] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
   const [experienceFilter, setExperienceFilter] = useState("");
-  const [salaryFilter, setSalaryFilter] = useState("");
   const [noticeFilter, setNoticeFilter] = useState("");
   const [languageFilter, setLanguageFilter] = useState("");
   const [genderFilter, setGenderFilter] = useState("all");
@@ -485,18 +515,22 @@ export function AdminCandidatesPanel() {
       return;
     }
 
-    fetch("/api/admin/saved-views?moduleKey=candidates&scope=all", {
+    const controller = new AbortController();
+    fetch("/api/admin/saved-views?moduleKey=candidates&scope=mine", {
       headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+      cache: "no-store",
     })
       .then(async (response) => {
         const result = (await response.json()) as { views?: SavedViewRecord[] };
-        if (response.ok) {
-          setSavedCandidateViews(result.views ?? []);
+        if (response.ok && !controller.signal.aborted) {
+          setSavedCandidateViews((result.views ?? []).filter((view) => view.viewKey === "job-applicants"));
         }
       })
       .catch(() => {
-        setSavedCandidateViews([]);
+        if (!controller.signal.aborted) setSavedCandidateViews([]);
       });
+    return () => controller.abort();
   }, [token, viewMessage]);
 
   useEffect(() => {
@@ -504,9 +538,11 @@ export function AdminCandidatesPanel() {
       return;
     }
 
-    const savedQuery = window.localStorage.getItem("werklyCandidatesQuery");
-    const savedStage = window.localStorage.getItem("werklyCandidatesStage");
-    const savedAdvancedFilters = window.localStorage.getItem("werklyCandidatesAdvancedFilters");
+    const scope = candidateFilterStorageScope();
+    if (!scope) return;
+    const savedQuery = window.localStorage.getItem(`${scope}:query`);
+    const savedStage = window.localStorage.getItem(`${scope}:stage`);
+    const savedAdvancedFilters = window.localStorage.getItem(`${scope}:advanced`);
     if (savedQuery) {
       setQuery(savedQuery);
     }
@@ -517,9 +553,9 @@ export function AdminCandidatesPanel() {
       try {
         const filters = JSON.parse(savedAdvancedFilters) as Record<string, string>;
         setSkillFilter(filters.skillFilter ?? "");
+        setFieldFilter(readCandidateFieldFilter(filters.fieldFilter));
         setLocationFilter(filters.locationFilter ?? "");
         setExperienceFilter(filters.experienceFilter ?? "");
-        setSalaryFilter(filters.salaryFilter ?? "");
         setNoticeFilter(filters.noticeFilter ?? "");
         setLanguageFilter(filters.languageFilter ?? "");
         setGenderFilter(filters.genderFilter ?? "all");
@@ -528,9 +564,10 @@ export function AdminCandidatesPanel() {
         setJobFilter(filters.jobFilter ?? "all");
         setMatchJobId(filters.matchJobId ?? "");
       } catch {
-        window.localStorage.removeItem("werklyCandidatesAdvancedFilters");
+        window.localStorage.removeItem(`${scope}:advanced`);
       }
     }
+    setFilterStorageReady(true);
   }, []);
 
   useEffect(() => {
@@ -538,15 +575,17 @@ export function AdminCandidatesPanel() {
       return;
     }
 
-    window.localStorage.setItem("werklyCandidatesQuery", query);
-    window.localStorage.setItem("werklyCandidatesStage", stageFilter);
+    const scope = candidateFilterStorageScope();
+    if (!scope || !filterStorageReady) return;
+    window.localStorage.setItem(`${scope}:query`, query);
+    window.localStorage.setItem(`${scope}:stage`, stageFilter);
     window.localStorage.setItem(
-      "werklyCandidatesAdvancedFilters",
+      `${scope}:advanced`,
       JSON.stringify({
         skillFilter,
+        fieldFilter,
         locationFilter,
         experienceFilter,
-        salaryFilter,
         noticeFilter,
         languageFilter,
         genderFilter,
@@ -567,8 +606,9 @@ export function AdminCandidatesPanel() {
     noticeFilter,
     query,
     recruiterFilter,
-    salaryFilter,
     skillFilter,
+    fieldFilter,
+    filterStorageReady,
     stageFilter,
   ]);
 
@@ -613,11 +653,14 @@ export function AdminCandidatesPanel() {
     [visibleJobs]
   );
   const visibleApplications = useMemo(() => {
+    const sourceApplications = websiteOnly
+      ? applications.filter((application) => application.entryType === "website_apply")
+      : applications;
     if (!isEmployeeSession) {
-      return applications;
+      return sourceApplications;
     }
 
-    return applications.filter(
+    return sourceApplications.filter(
       (application) =>
         application.assignedEmployeeId === currentEmployeeId ||
         application.followUpEmployeeId === currentEmployeeId ||
@@ -632,13 +675,17 @@ export function AdminCandidatesPanel() {
     isEmployeeSession,
     visibleClients,
     visibleJobIds,
+    websiteOnly,
   ]);
+
+  const availableApplicantFields = useMemo(() => roleAccess.fields["candidates.compensation"]
+    ? [...applicantFieldOptions, ...compensationFields]
+    : applicantFieldOptions, [roleAccess.fields]);
 
   const filteredApplications = useMemo(() => {
     const skillSearch = normalizeSearchText(skillFilter);
     const locationSearch = normalizeSearchText(locationFilter);
     const experienceSearch = normalizeSearchText(experienceFilter);
-    const salarySearch = normalizeSearchText(salaryFilter);
     const noticeSearch = normalizeSearchText(noticeFilter);
     const languageSearch = normalizeSearchText(languageFilter);
 
@@ -656,6 +703,9 @@ export function AdminCandidatesPanel() {
           application.jobCode,
           application.clientName,
           application.recruiterName,
+          application.currentDesignation,
+          application.currentCompany,
+          application.preferredRole,
         ]
           .filter(Boolean)
           .some((value) =>
@@ -668,6 +718,7 @@ export function AdminCandidatesPanel() {
       const matchesSkill = includesSearch(
         [
           application.currentDesignation,
+          application.currentCompany,
           application.preferredRole,
           application.preferredSector,
           application.candidateMessage,
@@ -681,11 +732,7 @@ export function AdminCandidatesPanel() {
         [application.currentLocation, application.preferredLocation, application.jobLocation].join(" "),
         locationSearch
       );
-      const matchesExperience = includesSearch(application.experience, experienceSearch);
-      const matchesSalary = includesSearch(
-        [application.currentCtc, application.expectedCtc, application.finalCtc].join(" "),
-        salarySearch
-      );
+      const matchesExperience = matchesCandidateExperience(application.experience, experienceSearch);
       const matchesNotice = includesSearch(
         [
           application.noticePeriod,
@@ -719,11 +766,11 @@ export function AdminCandidatesPanel() {
 
       return (
         matchesQuery &&
+        matchesCandidateField(application, fieldFilter, availableApplicantFields) &&
         matchesStage &&
         matchesSkill &&
         matchesLocation &&
         matchesExperience &&
-        matchesSalary &&
         matchesNotice &&
         matchesLanguage &&
         matchesGender &&
@@ -734,6 +781,8 @@ export function AdminCandidatesPanel() {
     });
     return jobFilter === "all" ? dedupeCandidateApplications(matchingApplications) : matchingApplications;
   }, [
+    availableApplicantFields,
+    fieldFilter,
     clientFilter,
     clients,
     experienceFilter,
@@ -744,7 +793,6 @@ export function AdminCandidatesPanel() {
     noticeFilter,
     query,
     recruiterFilter,
-    salaryFilter,
     skillFilter,
     stageFilter,
     visibleApplications,
@@ -766,7 +814,7 @@ export function AdminCandidatesPanel() {
 
   useEffect(() => {
     setPage(1);
-  }, [query, stageFilter, visibleApplications.length]);
+  }, [query, stageFilter, fieldFilter, skillFilter, locationFilter, experienceFilter, noticeFilter, languageFilter, genderFilter, recruiterFilter, clientFilter, jobFilter, websiteOnly, visibleApplications.length]);
 
   const [pageSize, setPageSize] = useState(8);
   const pageCount = Math.max(1, Math.ceil(filteredApplications.length / pageSize));
@@ -774,9 +822,13 @@ export function AdminCandidatesPanel() {
     () => filteredApplications.slice((page - 1) * pageSize, page * pageSize),
     [filteredApplications, page, pageSize]
   );
+  const openMatchJobs = useMemo(
+    () => isMatchingView ? visibleJobs.filter(isJobIndexable) : [],
+    [isMatchingView, visibleJobs]
+  );
   const selectedMatchJob = useMemo(
-    () => visibleJobs.find((job) => job.id === matchJobId) ?? visibleJobs[0],
-    [matchJobId, visibleJobs]
+    () => openMatchJobs.find((job) => job.id === matchJobId) ?? openMatchJobs[0],
+    [matchJobId, openMatchJobs]
   );
   const matchedCandidates = useMemo(() => {
     if (!selectedMatchJob) {
@@ -1360,10 +1412,10 @@ export function AdminCandidatesPanel() {
   function resetAdvancedFilters() {
     setQuery("");
     setStageFilter("all");
+    setFieldFilter(emptyCandidateFieldFilter);
     setSkillFilter("");
     setLocationFilter("");
     setExperienceFilter("");
-    setSalaryFilter("");
     setNoticeFilter("");
     setLanguageFilter("");
     setGenderFilter("all");
@@ -1381,12 +1433,13 @@ export function AdminCandidatesPanel() {
     }
 
     const filters = view.filters || {};
+    if (typeof filters.websiteOnly === "boolean") onApplicantSourceChange?.(filters.websiteOnly);
     setQuery(String(filters.query ?? ""));
     setStageFilter(String(filters.stageFilter ?? "all"));
+    setFieldFilter(readCandidateFieldFilter(filters.fieldFilter));
     setSkillFilter(String(filters.skillFilter ?? ""));
     setLocationFilter(String(filters.locationFilter ?? ""));
     setExperienceFilter(String(filters.experienceFilter ?? ""));
-    setSalaryFilter(String(filters.salaryFilter ?? ""));
     setNoticeFilter(String(filters.noticeFilter ?? ""));
     setLanguageFilter(String(filters.languageFilter ?? ""));
     setGenderFilter(String(filters.genderFilter ?? "all"));
@@ -1420,14 +1473,15 @@ export function AdminCandidatesPanel() {
             hour: "2-digit",
             minute: "2-digit",
           })}`,
-          isShared: !isEmployeeSession,
+          isShared: false,
           filters: {
             query,
             stageFilter,
+            fieldFilter,
+            websiteOnly,
             skillFilter,
             locationFilter,
             experienceFilter,
-            salaryFilter,
             noticeFilter,
             languageFilter,
             genderFilter,
@@ -1466,25 +1520,17 @@ export function AdminCandidatesPanel() {
       ) : null}
       {roleAccess.modules.candidates ? (
         <div className="space-y-6">
+      {!isMatchingView && (
       <section className="flex flex-wrap items-end gap-4 border-b border-[var(--color-line)] pb-4">
-        <label className="grid w-full gap-2 text-sm font-semibold sm:w-64">
-          Applicant status
-          <select
-            value={stageFilter}
-            onChange={(event) => setStageFilter(event.target.value)}
-            aria-controls="job-applicants"
-            className="w-full rounded-xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950"
-          >
-            <option value="all">All statuses</option>
-            {stageOptions.map((stage) => <option key={stage} value={stage}>{labelizeStage(stage)}</option>)}
-          </select>
-        </label>
         <p role="status" className="pb-2 text-sm text-[var(--color-muted)]">
           {isLoading ? "Loading applicants…" : error ? "Could not load applicants" : `${filteredApplications.length} matching ${jobFilter === "all" ? "profiles" : "applications"}`}
         </p>
         <a href="#job-applicants" className="pb-2 text-sm font-semibold text-[var(--color-dark)] underline">View filtered applicants</a>
+        <Link href="/admin/candidates/matching" className="pb-2 text-sm font-semibold text-[var(--color-dark)] underline">Matching Candidates</Link>
       </section>
+      )}
 
+      {isMatchingView ? (
       <section className="accent-card p-7">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -1498,11 +1544,12 @@ export function AdminCandidatesPanel() {
           </div>
           <div className="grid w-full gap-3 md:grid-cols-2 lg:max-w-2xl">
             <select
+              aria-label="Open job to match"
               value={selectedMatchJob?.id ?? ""}
               onChange={(event) => setMatchJobId(event.target.value)}
               className="rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
             >
-              {visibleJobs.map((job) => (
+              {openMatchJobs.map((job) => (
                 <option key={job.id} value={job.id}>
                   {job.jobCode ? `${job.jobCode} - ` : ""}
                   {job.title}
@@ -1510,6 +1557,7 @@ export function AdminCandidatesPanel() {
               ))}
             </select>
             <select
+              aria-label="Minimum match score"
               value={minimumMatchScore}
               onChange={(event) => setMinimumMatchScore(Number(event.target.value))}
               className="rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
@@ -1522,7 +1570,11 @@ export function AdminCandidatesPanel() {
           </div>
         </div>
 
-        {!selectedMatchJob ? (
+        {error ? (
+          <p role="alert" className="mt-6 text-sm text-red-700">{error}</p>
+        ) : isLoading ? (
+          <p role="status" className="muted-copy mt-6 text-sm">Loading matching candidates…</p>
+        ) : !selectedMatchJob ? (
           <p className="muted-copy mt-6 text-sm">No jobs are available for matching.</p>
         ) : matchedCandidates.length === 0 ? (
           <p className="muted-copy mt-6 text-sm">No candidates match the selected score threshold.</p>
@@ -1618,7 +1670,7 @@ export function AdminCandidatesPanel() {
           </div>
         )}
       </section>
-
+      ) : (
       <section id="job-applicants" className="accent-card scroll-mt-28 p-7">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -1631,25 +1683,13 @@ export function AdminCandidatesPanel() {
             </p>
           </div>
 
-          <div className="grid w-full min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(130px,190px)_auto_auto_auto] xl:items-end">
+          <div className="grid w-full min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search candidate, job, client, recruiter"
+              placeholder="Search name, company, designation or job"
               className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
             />
-            <select
-              value={selectedSavedViewId}
-              onChange={(event) => applySavedCandidateView(event.target.value)}
-              className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
-            >
-              <option value="">Saved views</option>
-              {savedCandidateViews.map((view) => (
-                <option key={view.id} value={view.id}>
-                  {view.viewName}
-                </option>
-              ))}
-            </select>
             {roleAccess.modules.reports && roleAccess.fields["reports.download"] ? (
               <button
                 type="button"
@@ -1660,72 +1700,106 @@ export function AdminCandidatesPanel() {
                 Download Applicant Details
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={resetAdvancedFilters}
-              className="h-[50px] rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"
-            >
-              Reset Filters
-            </button>
-            <button
-              type="button"
-              onClick={() => void saveCurrentCandidatesView()}
-              className="h-[50px] rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"
-            >
-              Save Current View
-            </button>
           </div>
         </div>
 
-        <div className="mt-5 rounded-[1.25rem] border border-[var(--color-line)] bg-white p-4">
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+        <div className="mt-5 grid min-w-0 gap-5 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)]">
+          <aside aria-label="Candidate search filters" className="candidate-filter-sidebar min-w-0 self-start rounded-xl border border-[var(--color-line)] bg-white p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="font-semibold">Filters</h3>
+              <button type="button" onClick={resetAdvancedFilters} className="text-sm font-semibold underline">Clear all</button>
+            </div>
+            {sourceFilter && (
+              <details className="border-t border-[var(--color-line)] py-3">
+                <summary className="cursor-pointer text-sm font-semibold">Source</summary>
+                <div className="mt-3">{sourceFilter}</div>
+              </details>
+            )}
+            <details className="border-t border-[var(--color-line)] py-3">
+              <summary className="cursor-pointer text-sm font-semibold">Applicant status</summary>
+                <select aria-label="Applicant status" value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}
+                  className="mt-3 w-full rounded-lg border border-[var(--color-line)] bg-white px-3 py-2 text-sm">
+                  <option value="all">All statuses</option>
+                  {stageOptions.map((stage) => <option key={stage} value={stage}>{labelizeStage(stage)}</option>)}
+                </select>
+            </details>
+              <details className="border-t border-[var(--color-line)] py-3">
+                <summary className="cursor-pointer text-sm font-semibold">Keywords</summary>
+                <div className="mt-3 grid min-w-0 gap-2 [&>input]:w-full [&>select]:w-full">
             <input
+              aria-label="Skill, role or current company"
               value={skillFilter}
               onChange={(event) => setSkillFilter(event.target.value)}
-              placeholder="Skill or role"
+              placeholder="Skill, role or current company"
               className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
             />
+                </div>
+              </details>
+              <details className="border-t border-[var(--color-line)] py-3">
+                <summary className="cursor-pointer text-sm font-semibold">Location</summary>
+                <div className="mt-3 grid min-w-0 gap-2 [&>input]:w-full [&>select]:w-full">
             <input
+              aria-label="Location"
               value={locationFilter}
               onChange={(event) => setLocationFilter(event.target.value)}
               placeholder="Location"
               className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
             />
+                </div>
+              </details>
+              <details open className="border-t border-[var(--color-line)] py-3">
+                <summary className="cursor-pointer text-sm font-semibold">Experience (years)</summary>
+                <div className="mt-3 grid min-w-0 gap-2 [&>input]:w-full [&>select]:w-full">
+                  <div className="grid grid-cols-2 gap-2">
+                    {[0, 1].map((bound) => (
+                      <label key={bound} className="grid gap-1 text-xs">
+                        {bound === 0 ? "Minimum" : "Maximum"}
+                        <input type="number" min="0" step="any"
+                          className="min-w-0 rounded-lg border border-[var(--color-line)] px-2 py-2 text-sm"
+                          value={(experienceFilter.includes("..") ? experienceFilter.split("..")[bound] : "") ?? ""}
+                          onChange={(event) => {
+                            const range = experienceFilter.includes("..") ? experienceFilter.split("..") : ["", ""];
+                            range[bound] = event.target.value;
+                            setExperienceFilter(range.some(Boolean) ? range.join("..") : "");
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  {experienceFilter && !experienceFilter.includes("..") ? (
+                    <button type="button" onClick={() => setExperienceFilter("")} className="text-left text-xs underline">
+                      Clear saved experience search: {experienceFilter}
+                    </button>
+                  ) : null}
+                </div>
+              </details>
+              {roleAccess.fields["candidates.compensation"] && (
+                <CandidateSalaryFilter filter={fieldFilter} onChange={setFieldFilter} />
+              )}
+              <details className="border-t border-[var(--color-line)] py-3">
+                <summary className="cursor-pointer text-sm font-semibold">Notice period and language</summary>
+                <div className="mt-3 grid min-w-0 gap-2 [&>input]:w-full [&>select]:w-full">
             <input
-              value={experienceFilter}
-              onChange={(event) => setExperienceFilter(event.target.value)}
-              placeholder="Experience"
-              className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
-            />
-            <input
-              value={salaryFilter}
-              onChange={(event) => setSalaryFilter(event.target.value)}
-              placeholder="CTC / salary"
-              className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
-            />
-            <input
+              aria-label="Notice period"
               value={noticeFilter}
               onChange={(event) => setNoticeFilter(event.target.value)}
               placeholder="Notice period"
               className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
             />
             <input
+              aria-label="Language"
               value={languageFilter}
               onChange={(event) => setLanguageFilter(event.target.value)}
               placeholder="Language"
               className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
             />
+                </div>
+              </details>
+              <details className="border-t border-[var(--color-line)] py-3">
+                <summary className="cursor-pointer text-sm font-semibold">Recruiter, client and job</summary>
+                <div className="mt-3 grid min-w-0 gap-2 [&>input]:w-full [&>select]:w-full">
             <select
-              value={genderFilter}
-              onChange={(event) => setGenderFilter(event.target.value)}
-              className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
-            >
-              <option value="all">All genders</option>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="other">Other</option>
-            </select>
-            <select
+              aria-label="Recruiter"
               value={recruiterFilter}
               onChange={(event) => setRecruiterFilter(event.target.value)}
               className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
@@ -1738,6 +1812,7 @@ export function AdminCandidatesPanel() {
               ))}
             </select>
             <select
+              aria-label="Client"
               value={clientFilter}
               onChange={(event) => setClientFilter(event.target.value)}
               className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
@@ -1750,6 +1825,7 @@ export function AdminCandidatesPanel() {
               ))}
             </select>
             <select
+              aria-label="Job"
               value={jobFilter}
               onChange={(event) => setJobFilter(event.target.value)}
               className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
@@ -1762,20 +1838,46 @@ export function AdminCandidatesPanel() {
                 </option>
               ))}
             </select>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="muted-copy text-xs">
-              Advanced filters cover skill, location, experience, salary, notice, language, gender, recruiter, client, and job.
-            </p>
-            <button
-              type="button"
-              onClick={resetAdvancedFilters}
-              className="rounded-2xl border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"
+                </div>
+              </details>
+              <details className="border-t border-[var(--color-line)] py-3">
+                <summary className="cursor-pointer text-sm font-semibold">Other filters</summary>
+                <div className="mt-3 grid min-w-0 gap-2 [&>input]:w-full [&>select]:w-full">
+            <select
+              aria-label="Gender"
+              value={genderFilter}
+              onChange={(event) => setGenderFilter(event.target.value)}
+              className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
             >
-              Clear Filters
-            </button>
-          </div>
-        </div>
+              <option value="all">All genders</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="other">Other</option>
+            </select>
+                </div>
+              </details>
+            <CandidateFieldFilter options={applicantFieldOptions} filter={fieldFilter} onChange={setFieldFilter} />
+            <details className="mt-3 border-t border-[var(--color-line)] pt-4">
+              <summary className="cursor-pointer rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm font-semibold">Save or load filters</summary>
+              <div className="mt-3 grid gap-3 text-sm">
+                <p>Save your current filters for next time?</p>
+                <button type="button" onClick={() => void saveCurrentCandidatesView()}
+                  className="rounded-lg bg-[var(--color-dark)] px-3 py-2 font-semibold text-white">Save selected filters</button>
+                <label className="grid gap-1">
+                  Select a saved filter
+                  <select value={selectedSavedViewId} onChange={(event) => applySavedCandidateView(event.target.value)}
+                    className="w-full rounded-lg border border-[var(--color-line)] bg-white px-3 py-2">
+                    <option value="">{savedCandidateViews.length ? "Choose saved filters" : "No saved filters yet"}</option>
+                    {savedCandidateViews.map((view) => <option key={view.id} value={view.id}>{view.viewName}</option>)}
+                  </select>
+                </label>
+              </div>
+            </details>
+          </aside>
+          <div className="min-w-0">
+            <p role="status" className="text-sm font-semibold text-[var(--color-muted)]">
+              {isLoading ? "Loading candidates…" : `${filteredApplications.length} matching candidates`}
+            </p>
 
         {error ? <p className="mt-4 text-sm font-medium text-red-700">{error}</p> : null}
         {viewMessage ? (
@@ -2051,7 +2153,10 @@ export function AdminCandidatesPanel() {
             </div>
           </div>
         ) : null}
+          </div>
+        </div>
       </section>
+      )}
         </div>
       ) : null}
 

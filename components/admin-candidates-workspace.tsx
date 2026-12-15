@@ -1,9 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { CandidateFieldFilter, CandidateSalaryFilter, emptyCandidateFieldFilter, enquiryFieldOptions, readCandidateFieldFilter, resumeFieldOptions } from "@/components/candidate-field-filter";
+import { candidateFilterStorageScope } from "@/lib/candidate-filter-storage";
+import type { SavedViewRecord } from "@/lib/workflow";
 
-type CandidateWorkspaceView = "applicants" | "resume-builders" | "enquiries";
+type CandidateWorkspaceView = "applicants" | "website-applications" | "resume-builders" | "website-enquiries" | "enquiries";
 
 type CandidateWorkspaceOption = {
   value: CandidateWorkspaceView;
@@ -13,18 +16,28 @@ type CandidateWorkspaceOption = {
 
 const candidateWorkspaceOptions: CandidateWorkspaceOption[] = [
   {
-    value: "applicants",
-    label: "Job Applicants",
-    description: "Candidates applied or added against jobs",
+    value: "website-applications",
+    label: "Job Apply Screen",
+    description: "Candidates who applied for a specific job on the website",
+  },
+  {
+    value: "website-enquiries",
+    label: "Website Enquiry",
+    description: "Candidates who submitted the general website enquiry form",
   },
   {
     value: "resume-builders",
-    label: "Resume Builders",
+    label: "Resume Builder",
     description: "Candidates who generated resumes",
   },
   {
+    value: "applicants",
+    label: "All Job Applicants",
+    description: "Candidates applied or added against jobs",
+  },
+  {
     value: "enquiries",
-    label: "Candidate Enquiries",
+    label: "All Candidate Enquiries",
     description: "Website and manually added enquiries",
   },
 ];
@@ -81,6 +94,10 @@ function getViewFromQuery() {
     : null;
 }
 
+export function AdminMatchingCandidatesWorkspace() {
+  return <JobApplicantsPanel view="matching" />;
+}
+
 export function AdminCandidatesWorkspace({
   initialView = "applicants",
 }: {
@@ -100,36 +117,86 @@ export function AdminCandidatesWorkspace({
       return initialView;
     }
 
-    const savedView = window.localStorage.getItem("werklyCandidateWorkspaceView");
+    const scope = candidateFilterStorageScope();
+    const savedView = scope ? window.localStorage.getItem(`${scope}:source`) : null;
     return candidateWorkspaceOptions.some((option) => option.value === savedView)
       ? (savedView as CandidateWorkspaceView)
       : initialView;
   });
 
-  const selectedOption = useMemo(
-    () => candidateWorkspaceOptions.find((option) => option.value === view),
-    [view]
-  );
+  const [fieldFilter, setFieldFilter] = useState(emptyCandidateFieldFilter);
+  const [savedMessage, setSavedMessage] = useState("");
+  const [savedFilters, setSavedFilters] = useState<SavedViewRecord[]>([]);
+  const [isSavingFilter, setIsSavingFilter] = useState(false);
+  const isResume = view === "resume-builders";
+  const isEnquiry = view === "enquiries" || view === "website-enquiries";
+  const savedViewKey = `source:${view}`;
 
   useEffect(() => {
-    window.localStorage.setItem("werklyCandidateWorkspaceView", view);
+    const scope = candidateFilterStorageScope();
+    if (scope) window.localStorage.setItem(`${scope}:source`, view);
   }, [view]);
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 rounded-[1.25rem] border border-[var(--color-line)] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="eyebrow">Candidate Type</p>
-          <p className="mt-1 text-sm font-semibold text-[var(--color-ink)]">
-            {selectedOption?.description}
-          </p>
-        </div>
-        <label className="flex flex-col gap-1 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)] sm:min-w-[260px]">
-          Type
+  useEffect(() => {
+    if (!isEnquiry && !isResume) return;
+    const token = window.localStorage.getItem("werklyAdminToken");
+    if (!token) return;
+    const controller = new AbortController();
+    void fetch("/api/admin/saved-views?moduleKey=candidates&scope=mine", {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+      cache: "no-store",
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("Could not load your saved filters.");
+      const data = await response.json() as { views?: SavedViewRecord[] };
+      if (!controller.signal.aborted) setSavedFilters(data.views ?? []);
+    }).catch(() => {
+      if (!controller.signal.aborted) setSavedMessage("Could not load your saved filters.");
+    });
+    return () => controller.abort();
+  }, [isEnquiry, isResume]);
+
+  async function saveSourceFilter() {
+    const token = window.localStorage.getItem("werklyAdminToken");
+    if (!token) {
+      setSavedMessage("Sign in to save filters.");
+      return;
+    }
+    setIsSavingFilter(true);
+    try {
+      const response = await fetch("/api/admin/saved-views", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          moduleKey: "candidates",
+          viewKey: savedViewKey,
+          viewName: `My filters · ${new Date().toLocaleString("en-IN")}`,
+          isShared: false,
+          filters: { fieldFilter },
+        }),
+      });
+      if (!response.ok) throw new Error("Could not save your filters.");
+      const saved = await response.json() as SavedViewRecord;
+      setSavedFilters((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      setSavedMessage("Filters saved to your login.");
+    } catch {
+      setSavedMessage("Could not save your filters.");
+    } finally {
+      setIsSavingFilter(false);
+    }
+  }
+
+  const sourceFilter = (
+        <label className="grid gap-1 text-sm font-semibold">
+          Source
           <select
             className="rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm font-semibold normal-case tracking-normal text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
             value={view}
-            onChange={(event) => setView(event.target.value as CandidateWorkspaceView)}
+            onChange={(event) => {
+              setView(event.target.value as CandidateWorkspaceView);
+              setFieldFilter(emptyCandidateFieldFilter);
+              setSavedMessage("");
+            }}
           >
             {candidateWorkspaceOptions.map((option) => (
               <option key={option.value} value={option.value}>
@@ -138,15 +205,55 @@ export function AdminCandidatesWorkspace({
             ))}
           </select>
         </label>
-      </div>
+  );
 
-      {view === "resume-builders" ? (
-        <ResumeBuildersPanel />
-      ) : view === "enquiries" ? (
-        <CandidateEnquiriesPanel />
-      ) : (
-        <JobApplicantsPanel />
-      )}
+  if (!isResume && !isEnquiry) {
+    return <JobApplicantsPanel websiteOnly={view === "website-applications"} sourceFilter={sourceFilter}
+      onApplicantSourceChange={(websiteOnly) => setView(websiteOnly ? "website-applications" : "applicants")} />;
+  }
+
+  return (
+    <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)]">
+      <aside aria-label="Candidate search filters" className="candidate-filter-sidebar grid min-w-0 self-start rounded-xl border border-[var(--color-line)] bg-white p-4">
+        <h2 className="font-semibold">Filters</h2>
+        <details className="mt-3 border-t border-[var(--color-line)] py-3">
+          <summary className="cursor-pointer text-sm font-semibold">Source</summary>
+          <div className="mt-3">{sourceFilter}</div>
+        </details>
+        {isEnquiry && <CandidateSalaryFilter filter={fieldFilter} onChange={setFieldFilter} />}
+        <CandidateFieldFilter options={isResume ? resumeFieldOptions : enquiryFieldOptions.filter(([key]) => key !== "currentCtc" && key !== "expectedCtc")} filter={fieldFilter} onChange={setFieldFilter} />
+        <button type="button" className="my-2 justify-self-start text-sm underline" onClick={() => {
+          setFieldFilter(emptyCandidateFieldFilter);
+          setSavedMessage("");
+        }}>Clear field filters</button>
+        <details className="mt-3 border-t border-[var(--color-line)] pt-4">
+          <summary className="cursor-pointer rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm font-semibold">Save or load filters</summary>
+          <div className="mt-2 grid gap-2 text-left text-sm">
+            <p>Save your current filters for next time?</p>
+            <button type="button" disabled={isSavingFilter} className="rounded-lg bg-[var(--color-dark)] px-3 py-2 font-semibold text-white disabled:opacity-50" onClick={() => void saveSourceFilter()}>Save selected filters</button>
+            <label className="grid gap-1">
+              Select a saved filter
+              <select value="" className="w-full rounded-lg border border-[var(--color-line)] bg-white px-3 py-2" onChange={(event) => {
+                const saved = savedFilters.find((item) => item.id === event.target.value && item.viewKey === savedViewKey);
+                if (!saved) return;
+                setFieldFilter(readCandidateFieldFilter(saved.filters.fieldFilter));
+                setSavedMessage("Saved filter applied.");
+              }}>
+                <option value="">Choose saved filters</option>
+                {savedFilters.filter((item) => item.viewKey === savedViewKey).map((item) => (
+                  <option key={item.id} value={item.id}>{item.viewName}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </details>
+        {savedMessage && <p role="status" className="text-xs">{savedMessage}</p>}
+      </aside>
+      <div className="min-w-0">
+        {isResume ? <ResumeBuildersPanel fieldFilter={fieldFilter} /> : (
+          <CandidateEnquiriesPanel key={view} websiteOnly={view === "website-enquiries"} fieldFilter={fieldFilter} />
+        )}
+      </div>
     </div>
   );
 }

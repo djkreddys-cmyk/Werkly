@@ -7,6 +7,7 @@ import {
   calculateGstBreakup,
   formatFinanceBankAccountLabel,
   hasFinanceStoreData,
+  importLocalFinanceRecovery,
   readFinanceStoreRecovery,
   readFinanceStoreFromBackend,
   writeFinanceStoreToBackend,
@@ -125,6 +126,9 @@ type FinancePanelView = "core" | "invoices" | "paid";
 
 export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }) {
   const [invoices, setInvoices] = useState<FinanceInvoiceRecord[]>([]);
+  const [revision, setRevision] = useState<number>();
+  const [recoverySummary, setRecoverySummary] = useState("");
+  const [isImportingRecovery, setIsImportingRecovery] = useState(false);
   const [bankAccounts, setBankAccounts] = useState<FinanceBankAccountRecord[]>([]);
   const [income, setIncome] = useState<FinanceIncomeRecord[]>([]);
   const [expenditure, setExpenditure] = useState<FinanceExpenditureRecord[]>([]);
@@ -146,6 +150,7 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
   const [editingInvoice, setEditingInvoice] = useState<FinanceInvoiceRecord | null>(null);
 
   function applyFinanceStore(store: FinanceStore) {
+    setRevision(store.revision);
     setInvoices(store.invoices);
     setBankAccounts(store.bankAccounts);
     setIncome(store.income);
@@ -160,26 +165,23 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
   }
 
   function currentFinanceStore(): FinanceStore {
-    return { invoices, bankAccounts, income, expenditure };
+    return { invoices, bankAccounts, income, expenditure, revision };
   }
 
   async function refreshFinanceData(nextMessage?: string) {
     try {
       const store = await readFinanceStoreFromBackend(token || window.localStorage.getItem("werklyAdminToken") || "");
       applyFinanceStore(store);
-      if (view !== "paid" && !hasFinanceStoreData(store)) {
-        const localStore = readFinanceStoreRecovery();
-        if (hasFinanceStoreData(localStore)) {
-          const migratedStore = await writeFinanceStoreToBackend(localStore, token || window.localStorage.getItem("werklyAdminToken") || "");
-          applyFinanceStore(migratedStore);
+      if (view !== "paid" && !window.localStorage.getItem("werklyFinanceRecoveryImported")) {
+        const recovery = readFinanceStoreRecovery();
+        if (hasFinanceStoreData(recovery)) {
+          setRecoverySummary(`${recovery.invoices.length} invoices, ${recovery.bankAccounts.length} bank accounts, ${recovery.income.length} income records and ${recovery.expenditure.length} expense records`);
         }
       }
       if (nextMessage) {
         setMessage(nextMessage);
       }
     } catch (error) {
-      const fallbackStore = readFinanceStoreRecovery();
-      applyFinanceStore(fallbackStore);
       setMessage(error instanceof Error ? error.message : "Unable to load finance records.");
     } finally {
       setLoadingInvoices(false);
@@ -192,8 +194,28 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
       applyFinanceStore(savedStore);
       setMessage(nextMessage);
     } catch (error) {
-      applyFinanceStore(store);
       setMessage(error instanceof Error ? error.message : "Unable to save finance records.");
+    }
+  }
+
+  async function handleImportRecovery() {
+    if (isImportingRecovery || revision === undefined || !token) return;
+    if (!window.confirm("Import the available finance records from this browser into the shared Werkly register? Existing shared records will not be overwritten. Proceed only if this is a verified Werkly recovery copy.")) return;
+    setIsImportingRecovery(true);
+    try {
+      const result = await importLocalFinanceRecovery(token);
+      applyFinanceStore(result);
+      setRecoverySummary("");
+      setMessage(`Recovery complete: ${result.importedCount} records added to the shared register.`);
+      try {
+        window.localStorage.setItem("werklyFinanceRecoveryImported", "1");
+      } catch {
+        // The shared save already completed; marking the browser is optional.
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to import finance recovery records.");
+    } finally {
+      setIsImportingRecovery(false);
     }
   }
 
@@ -579,6 +601,16 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
 
   return (
     <div className="space-y-6">
+      {recoverySummary && !isPaidView && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <h3 className="font-semibold">Browser recovery copy available</h3>
+          <p className="mt-1">This browser has a recovery copy with {recoverySummary}. Import it from the original laptop to make missing records available across devices. Existing shared entries will be kept.</p>
+          <button type="button" disabled={isImportingRecovery || revision === undefined} onClick={() => void handleImportRecovery()}
+            className="mt-3 rounded border border-amber-800 px-3 py-2 font-semibold disabled:opacity-50">
+            {isImportingRecovery ? "Importing…" : "Import browser recovery"}
+          </button>
+        </section>
+      )}
       {(isInvoicesView || isPaidView) && (
         <nav aria-label="Invoice views" className="flex flex-wrap gap-2">
           <Link href="/admin/finance/invoices" aria-current={isInvoicesView ? "page" : undefined} className="rounded border px-4 py-2 text-sm font-semibold aria-[current=page]:bg-[var(--color-dark)] aria-[current=page]:text-white">All Invoices</Link>

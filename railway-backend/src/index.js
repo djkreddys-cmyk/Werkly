@@ -2,6 +2,7 @@ import "dotenv/config";
 import cors from "cors";
 import express from "express";
 import { randomUUID } from "crypto";
+import { ensureFinanceSchema, FinanceConflictError, importFinanceRecovery, readFinanceRegister, writeFinanceRegister } from "./finance.js";
 import {
   createAuditLog,
   ensureAuthAuditSchema,
@@ -4601,6 +4602,12 @@ app.get("/admin/timeline", requireInternalUser, async (request, response) => {
   }
 });
 
+function getSavedViewLoginKey(user) {
+  if (user?.type === "employee" && user.id) return `employee:${user.id}`;
+  const email = String(user?.email || "").trim().toLowerCase();
+  return user?.type === "admin" && email ? `admin:${email}` : null;
+}
+
 app.get("/admin/saved-views", requireInternalUser, async (request, response) => {
   try {
     const views = await listSavedViews({
@@ -4608,6 +4615,7 @@ app.get("/admin/saved-views", requireInternalUser, async (request, response) => 
       ownerEmployeeId: request.user?.type === "employee" ? request.user.id : null,
       isAdmin: request.user?.type === "admin",
       includeAll: request.query.scope === "all",
+      ownerLoginKey: getSavedViewLoginKey(request.user),
     });
     response.json({ views });
   } catch (error) {
@@ -4628,19 +4636,27 @@ app.post("/admin/saved-views", requireInternalUser, async (request, response) =>
       });
     }
 
+    const candidateView = moduleKey === "candidates";
+    const ownerLoginKey = candidateView ? getSavedViewLoginKey(request.user) : null;
+    if (candidateView && (!ownerLoginKey || id)) {
+      return response.status(400).json({ message: "Save candidate filters as a new private view." });
+    }
+
     const view = await upsertSavedView({
       id,
       moduleKey,
       viewKey,
       viewName,
-      ownerType: request.user?.type === "admin" ? ownerType || "admin" : "employee",
+      ownerType: request.user?.type === "admin" ? (candidateView ? "admin" : ownerType || "admin") : "employee",
       ownerEmployeeId: request.user?.type === "employee" ? request.user.id : null,
       roleKey,
-      isShared,
+      isShared: candidateView ? false : isShared,
+      ownerLoginKey,
       filters,
       columns,
     });
 
+    if (!view) return response.status(404).json({ message: "Saved view not found." });
     response.status(id ? 200 : 201).json(view);
   } catch (error) {
     response.status(500).json({
@@ -4654,7 +4670,8 @@ app.delete("/admin/saved-views/:id", requireInternalUser, async (request, respon
     const deleted = await deleteSavedView(
       request.params.id,
       request.user?.type === "employee" ? request.user.id : null,
-      request.user?.type === "admin"
+      request.user?.type === "admin",
+      getSavedViewLoginKey(request.user)
     );
 
     if (!deleted) {
@@ -5128,6 +5145,24 @@ app.delete("/admin/jobs/:id", requireAdmin, async (request, response) => {
   }
 });
 
+for (const [method, action] of [
+  ["get", readFinanceRegister],
+  ["put", writeFinanceRegister],
+  ["post", importFinanceRecovery],
+]) {
+  app[method]("/admin/finance", requireAdmin, async (request, response) => {
+    response.set("Cache-Control", "private, no-store");
+    try {
+      response.json(await action(request.body));
+    } catch (error) {
+      if (error instanceof FinanceConflictError) return response.status(409).json({ message: error.message });
+      if (error instanceof TypeError) return response.status(400).json({ message: error.message });
+      console.error("[admin/finance] Database request failed", { code: error?.code });
+      response.status(500).json({ message: "The shared finance register is unavailable." });
+    }
+  });
+}
+
 ensureCrmSchema()
   .then(() => ensureJobsSchema())
   .then(async () => {
@@ -5142,6 +5177,7 @@ ensureCrmSchema()
   .then(() => ensureLeaveSchema())
   .then(() => ensureShiftSchema())
   .then(() => ensureWorkflowSchema())
+  .then(() => ensureFinanceSchema())
   .then(() => ensureMeetingsSchema())
   .then(() => ensureCalendarSchema())
   .then(() => {

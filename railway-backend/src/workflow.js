@@ -259,6 +259,8 @@ export async function ensureWorkflowSchema() {
   await query(
     `create index if not exists idx_crm_saved_views_owner on crm_saved_views(owner_type, owner_employee_id, module_key, updated_at desc)`
   );
+  await query("alter table crm_saved_views add column if not exists owner_login_key text");
+  await query("create index if not exists idx_crm_candidate_views_login on crm_saved_views(owner_login_key, updated_at desc) where module_key = 'candidates'");
 
   await query(`
     create table if not exists crm_sla_rules (
@@ -547,6 +549,12 @@ export async function reviewPendingApprovalByEntity(entityType, entityId, reques
 export async function listSavedViews(filters = {}) {
   const values = [];
   const whereClauses = [];
+  values.push(filters.ownerLoginKey || null, filters.ownerEmployeeId || null);
+  whereClauses.push(`(views.module_key <> 'candidates' or (
+    $1::text is not null and (views.owner_login_key = $1 or (
+      views.owner_login_key is null and views.owner_type = 'employee' and views.owner_employee_id = $2::uuid
+    ))
+  ))`);
 
   if (filters.moduleKey) {
     values.push(filters.moduleKey);
@@ -592,7 +600,7 @@ export async function upsertSavedView(payload) {
               filters = $9::jsonb,
               columns_json = $10::jsonb,
               updated_at = now()
-        where id = $1
+        where id = $1 and module_key <> 'candidates'
         returning *`,
       [
         payload.id,
@@ -635,8 +643,9 @@ export async function upsertSavedView(payload) {
       role_key,
       is_shared,
       filters,
-      columns_json
-    ) values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
+      columns_json,
+      owner_login_key
+    ) values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)
     returning *`,
     [
       payload.moduleKey,
@@ -648,6 +657,7 @@ export async function upsertSavedView(payload) {
       Boolean(payload.isShared),
       JSON.stringify(payload.filters || {}),
       JSON.stringify(payload.columns || []),
+      payload.ownerLoginKey || null,
     ]
   );
 
@@ -664,9 +674,13 @@ export async function upsertSavedView(payload) {
   return mapSavedViewRow(hydrated.rows[0]);
 }
 
-export async function deleteSavedView(id, ownerEmployeeId = null, isAdmin = false) {
-  const values = [id];
-  let whereClause = `where id = $1`;
+export async function deleteSavedView(id, ownerEmployeeId = null, isAdmin = false, ownerLoginKey = null) {
+  const values = [id, ownerLoginKey, ownerEmployeeId];
+  let whereClause = `where id = $1 and (module_key <> 'candidates' or (
+    $2::text is not null and (owner_login_key = $2 or (
+      owner_login_key is null and owner_type = 'employee' and owner_employee_id = $3::uuid
+    ))
+  ))`;
 
   if (ownerEmployeeId && !isAdmin) {
     values.push(ownerEmployeeId);
