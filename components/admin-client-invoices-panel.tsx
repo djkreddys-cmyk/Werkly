@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ClientRecord } from "@/lib/crm";
 import type { JobApplication, JobSummary } from "@/lib/jobs";
 import {
@@ -242,13 +242,16 @@ export function AdminClientInvoicesPanel({
   const [notes, setNotes] = useState(defaultInvoiceNotes);
   const [lines, setLines] = useState<InvoiceLine[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [crmLoadError, setCrmLoadError] = useState("");
+  const [financeLoadState, setFinanceLoadState] = useState<"loading" | "ready" | "failed">("loading");
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [isInvoiceGenerated, setIsInvoiceGenerated] = useState(false);
   const [isSavingInvoice, setIsSavingInvoice] = useState(false);
   const [generatedInvoiceId, setGeneratedInvoiceId] = useState("");
 
-  function applyFinanceDetails(store: FinanceStore) {
+  const applyFinanceDetails = useCallback((store: FinanceStore) => {
     setFinanceInvoices(store.invoices);
     setBankAccounts(store.bankAccounts);
     const defaultAccount = store.bankAccounts.find((account) => account.isPrimary) || store.bankAccounts[0];
@@ -257,28 +260,34 @@ export function AdminClientInvoicesPanel({
         ? current
         : defaultAccount?.id || ""
     );
-  }
+  }, []);
 
-  async function loadFinanceDetails(nextToken = token) {
+  const loadFinanceDetails = useCallback(async (nextToken: string, requireServer = false) => {
     const recoveryStore = readFinanceStoreRecovery();
-    applyFinanceDetails(recoveryStore);
 
     try {
       const loadedStore = await readFinanceStoreFromBackend(nextToken);
       const store = mergeFinanceStoreWithFallback(loadedStore, recoveryStore);
       applyFinanceDetails(store);
+      setFinanceLoadState("ready");
       return store;
     } catch {
+      setFinanceLoadState("failed");
+      if (requireServer) {
+        throw new Error("The finance register could not be loaded. No changes were saved. Retry loading before saving or deleting an invoice.");
+      }
+      if (recoveryStore.invoices.length || recoveryStore.bankAccounts.length) {
+        applyFinanceDetails(recoveryStore);
+      }
       return recoveryStore;
     }
-  }
+  }, [applyFinanceDetails]);
 
   useEffect(() => {
     const nextToken = window.localStorage.getItem("werklyAdminToken") ?? "";
     setToken(nextToken);
     setAuthType(window.localStorage.getItem("werklyAuthType") ?? "");
     setAuthRole(window.localStorage.getItem("werklyAuthRole") ?? "");
-    void loadFinanceDetails(nextToken);
     const handleFocus = () => void loadFinanceDetails(nextToken);
     const handleFinanceStoreUpdate = () => void loadFinanceDetails(nextToken);
     window.addEventListener("focus", handleFocus);
@@ -290,7 +299,11 @@ export function AdminClientInvoicesPanel({
       window.removeEventListener("storage", handleFinanceStoreUpdate);
       window.removeEventListener("werkly-finance-store-updated", handleFinanceStoreUpdate);
     };
-  }, []);
+  }, [loadFinanceDetails]);
+
+  useEffect(() => {
+    if (token) void loadFinanceDetails(token);
+  }, [token, reloadVersion, loadFinanceDetails]);
 
   const canDeleteInvoice =
     authType === "admin" || String(authRole).trim().toLowerCase() === "super-admin";
@@ -309,54 +322,38 @@ export function AdminClientInvoicesPanel({
     }
 
     setIsLoading(true);
-    setError("");
-
-    Promise.all([
-      fetch("/api/admin/clients", {
+    setCrmLoadError("");
+    const controller = new AbortController();
+    const load = async <T,>(key: string): Promise<T[]> => {
+      const response = await fetch(`/api/admin/${key}`, {
         headers: { Authorization: `Bearer ${token}` },
-      }),
-      fetch("/api/admin/applications", {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
-      fetch("/api/admin/jobs", {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
-    ])
-      .then(async ([clientsResponse, applicationsResponse, jobsResponse]) => {
-        const clientsResult = (await clientsResponse.json()) as {
-          clients?: ClientRecord[];
-          message?: string;
-        };
-        const applicationsResult = (await applicationsResponse.json()) as {
-          applications?: JobApplication[];
-          message?: string;
-        };
-        const jobsResult = (await jobsResponse.json()) as {
-          jobs?: JobSummary[];
-          message?: string;
-        };
-
-        if (!clientsResponse.ok) {
-          throw new Error(clientsResult.message || "Unable to load clients.");
-        }
-
-        if (!applicationsResponse.ok) {
-          throw new Error(applicationsResult.message || "Unable to load applications.");
-        }
-
-        if (!jobsResponse.ok) {
-          throw new Error(jobsResult.message || "Unable to load jobs.");
-        }
-
-        setClients(clientsResult.clients ?? []);
-        setApplications(applicationsResult.applications ?? []);
-        setJobs(jobsResult.jobs ?? []);
-      })
-      .catch((loadError) => {
-        setError(loadError instanceof Error ? loadError.message : "Unable to load invoice data.");
-      })
-      .finally(() => setIsLoading(false));
-  }, [token]);
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const result = await response.json();
+      if (!Array.isArray(result?.[key])) throw new Error("Unexpected response");
+      return result[key] as T[];
+    };
+    void Promise.allSettled([
+      load<ClientRecord>("clients"),
+      load<JobApplication>("applications"),
+      load<JobSummary>("jobs"),
+    ]).then(([clientsResult, applicationsResult, jobsResult]) => {
+      if (controller.signal.aborted) return;
+      if (clientsResult.status === "fulfilled") setClients(clientsResult.value);
+      if (applicationsResult.status === "fulfilled") setApplications(applicationsResult.value);
+      if (jobsResult.status === "fulfilled") setJobs(jobsResult.value);
+      const failed = [
+        clientsResult.status === "rejected" ? "clients" : "",
+        applicationsResult.status === "rejected" ? "applications" : "",
+        jobsResult.status === "rejected" ? "jobs" : "",
+      ].filter(Boolean);
+      setCrmLoadError(failed.join(", "));
+      setIsLoading(false);
+    });
+    return () => controller.abort();
+  }, [token, reloadVersion]);
 
   const joinedApplications = useMemo(
     () =>
@@ -469,13 +466,14 @@ export function AdminClientInvoicesPanel({
   useEffect(() => {
     if (
       !isLoading &&
+      !crmLoadError &&
       !generatedInvoiceId &&
       selectedClientId &&
       !visibleClients.some((client) => client.id === selectedClientId)
     ) {
       setSelectedClientId("");
     }
-  }, [generatedInvoiceId, isLoading, selectedClientId, visibleClients]);
+  }, [crmLoadError, generatedInvoiceId, isLoading, selectedClientId, visibleClients]);
 
   useEffect(() => {
     if (!invoiceToLoad) {
@@ -549,6 +547,10 @@ export function AdminClientInvoicesPanel({
   }
 
   function validateInvoiceReady() {
+    if (isLoading || crmLoadError) {
+      setError("Wait for CRM data to load or use Retry loading before generating an invoice.");
+      return false;
+    }
     if (!selectedClient || totals.count === 0) {
       setError("Select a client and at least one joined candidate before generating invoice.");
       setMessage("");
@@ -586,7 +588,7 @@ export function AdminClientInvoicesPanel({
   async function pushInvoiceToFinance(invoiceClient: ClientRecord) {
     const selectedLines = lines.filter((line) => line.selected);
     const financeInvoiceId = buildFinanceInvoiceId(invoiceClient.id);
-    const store = await loadFinanceDetails();
+    const store = await loadFinanceDetails(token, true);
     const existingInvoice = store.invoices.find((invoice) => invoice.id === financeInvoiceId);
     const defaultBankAccount = selectedBankAccount || getDefaultBankAccount(store.bankAccounts);
     const generatedBy =
@@ -695,7 +697,7 @@ export function AdminClientInvoicesPanel({
     }
 
     try {
-      const store = await loadFinanceDetails();
+      const store = await loadFinanceDetails(token, true);
       const invoiceId = generatedInvoiceId || buildFinanceInvoiceId(selectedClientId);
       const savedStore = await writeFinanceStoreToBackend(
         {
@@ -786,6 +788,13 @@ export function AdminClientInvoicesPanel({
           </div>
         </div>
 
+        {(crmLoadError || financeLoadState === "failed") && (
+          <div role="alert" className="mt-5 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+            {crmLoadError && <p>Could not load CRM {crmLoadError}. Invoice generation needs all CRM data; previously saved invoices are loaded separately.</p>}
+            {financeLoadState === "failed" && <p>Could not load the finance register or bank details from the server. Any records available in this browser may be recovery copies.</p>}
+            <button type="button" disabled={isLoading} className="rounded border px-3 py-2 font-semibold disabled:opacity-50" onClick={() => setReloadVersion((value) => value + 1)}>Retry loading</button>
+          </div>
+        )}
         {error ? (
           <p className="mt-5 rounded-[1rem] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
@@ -875,7 +884,7 @@ export function AdminClientInvoicesPanel({
               }}
             >
               <option value="">
-                {bankAccounts.length === 0 ? "Add bank details in Core Finance" : "Select bank account"}
+                {bankAccounts.length > 0 ? "Select bank account" : financeLoadState === "loading" ? "Loading bank details…" : financeLoadState === "failed" ? "Unable to verify bank details" : "No bank account loaded"}
               </option>
               {bankAccounts.map((account) => (
                 <option key={account.id} value={account.id}>

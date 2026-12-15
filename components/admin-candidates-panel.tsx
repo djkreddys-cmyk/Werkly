@@ -295,10 +295,6 @@ export function AdminCandidatesPanel() {
       : ""
   );
   const [applications, setApplications] = useState<JobApplication[]>([]);
-  const [universalTotals, setUniversalTotals] = useState({
-    profiles: 0,
-    mergedDuplicates: 0,
-  });
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [clients, setClients] = useState<ClientRecord[]>([]);
@@ -434,16 +430,12 @@ export function AdminCandidatesPanel() {
       fetch("/api/admin/clients", {
         headers: { Authorization: `Bearer ${token}` },
       }),
-      fetch("/api/admin/candidate-profiles?summary=1", {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
     ])
       .then(async ([
         applicationsResponse,
         employeesResponse,
         jobsResponse,
         clientsResponse,
-        profilesResponse,
       ]) => {
         const applicationsResult = (await applicationsResponse.json()) as {
           applications?: JobApplication[];
@@ -461,13 +453,6 @@ export function AdminCandidatesPanel() {
           clients?: ClientRecord[];
           message?: string;
         };
-        const profilesResult = (await profilesResponse.json()) as {
-          totals?: {
-            profiles?: number;
-            mergedDuplicates?: number;
-          };
-          message?: string;
-        };
 
         if (!applicationsResponse.ok) {
           throw new Error(applicationsResult.message || "Unable to load candidates.");
@@ -481,18 +466,11 @@ export function AdminCandidatesPanel() {
         if (!clientsResponse.ok) {
           throw new Error(clientsResult.message || "Unable to load clients.");
         }
-        if (!profilesResponse.ok) {
-          throw new Error(profilesResult.message || "Unable to load universal candidate profiles.");
-        }
 
         setApplications(applicationsResult.applications ?? []);
         setEmployees(employeesResult.employees ?? []);
         setJobs(jobsResult.jobs ?? []);
         setClients(clientsResult.clients ?? []);
-        setUniversalTotals({
-          profiles: profilesResult.totals?.profiles ?? 0,
-          mergedDuplicates: profilesResult.totals?.mergedDuplicates ?? 0,
-        });
       })
       .catch((loadError) => {
         setError(
@@ -664,10 +642,7 @@ export function AdminCandidatesPanel() {
     const noticeSearch = normalizeSearchText(noticeFilter);
     const languageSearch = normalizeSearchText(languageFilter);
 
-    const candidateRows =
-      jobFilter === "all" ? dedupeCandidateApplications(visibleApplications) : visibleApplications;
-
-    return candidateRows.filter((application) => {
+    const matchingApplications = visibleApplications.filter((application) => {
       const matchesQuery =
         !query ||
         [
@@ -757,6 +732,7 @@ export function AdminCandidatesPanel() {
         matchesJob
       );
     });
+    return jobFilter === "all" ? dedupeCandidateApplications(matchingApplications) : matchingApplications;
   }, [
     clientFilter,
     clients,
@@ -775,14 +751,6 @@ export function AdminCandidatesPanel() {
     visibleJobs,
   ]);
 
-  const stageCounts = useMemo(() => {
-    return stageOptions.reduce<Record<JobApplicationStage, number>>((acc, stage) => {
-      acc[stage] = visibleApplications.filter(
-        (application) => (application.stage ?? "applied") === stage
-      ).length;
-      return acc;
-    }, {} as Record<JobApplicationStage, number>);
-  }, [visibleApplications]);
 
   const duplicateCandidateCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -1498,33 +1466,23 @@ export function AdminCandidatesPanel() {
       ) : null}
       {roleAccess.modules.candidates ? (
         <div className="space-y-6">
-      <section className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
-        {stageOptions.map((stage) => (
-          <article key={stage} className="accent-card p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--color-accent-strong)]">
-              {labelizeStage(stage)}
-            </p>
-            <p className="mt-3 text-3xl font-semibold text-[var(--color-ink)]">
-              {stageCounts[stage] ?? 0}
-            </p>
-          </article>
-        ))}
-        <article className="accent-card p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--color-accent-strong)]">
-            Unique Profiles
-          </p>
-          <p className="mt-3 text-3xl font-semibold text-[var(--color-ink)]">
-            {universalTotals.profiles}
-          </p>
-        </article>
-        <article className="accent-card p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--color-accent-strong)]">
-            Duplicates Merged
-          </p>
-          <p className="mt-3 text-3xl font-semibold text-[var(--color-ink)]">
-            {universalTotals.mergedDuplicates}
-          </p>
-        </article>
+      <section className="flex flex-wrap items-end gap-4 border-b border-[var(--color-line)] pb-4">
+        <label className="grid w-full gap-2 text-sm font-semibold sm:w-64">
+          Applicant status
+          <select
+            value={stageFilter}
+            onChange={(event) => setStageFilter(event.target.value)}
+            aria-controls="job-applicants"
+            className="w-full rounded-xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950"
+          >
+            <option value="all">All statuses</option>
+            {stageOptions.map((stage) => <option key={stage} value={stage}>{labelizeStage(stage)}</option>)}
+          </select>
+        </label>
+        <p role="status" className="pb-2 text-sm text-[var(--color-muted)]">
+          {isLoading ? "Loading applicants…" : error ? "Could not load applicants" : `${filteredApplications.length} matching ${jobFilter === "all" ? "profiles" : "applications"}`}
+        </p>
+        <a href="#job-applicants" className="pb-2 text-sm font-semibold text-[var(--color-dark)] underline">View filtered applicants</a>
       </section>
 
       <section className="accent-card p-7">
@@ -1673,25 +1631,13 @@ export function AdminCandidatesPanel() {
             </p>
           </div>
 
-          <div className="grid w-full gap-3 md:grid-cols-2 xl:min-w-[1040px] xl:grid-cols-[minmax(260px,1fr)_190px_190px_auto_auto_auto] xl:items-end">
+          <div className="grid w-full min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(130px,190px)_auto_auto_auto] xl:items-end">
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search candidate, job, client, recruiter"
               className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
             />
-            <select
-              value={stageFilter}
-              onChange={(event) => setStageFilter(event.target.value)}
-              className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
-            >
-              <option value="all">All stages</option>
-              {stageOptions.map((stage) => (
-                <option key={stage} value={stage}>
-                  {labelizeStage(stage)}
-                </option>
-              ))}
-            </select>
             <select
               value={selectedSavedViewId}
               onChange={(event) => applySavedCandidateView(event.target.value)}
