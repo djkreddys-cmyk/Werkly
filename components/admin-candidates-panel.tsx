@@ -817,9 +817,10 @@ export function AdminCandidatesPanel({
 
   const [pageSize, setPageSize] = useState(8);
   const pageCount = Math.max(1, Math.ceil(filteredApplications.length / pageSize));
+  const activePage = Math.min(page, pageCount);
   const paginatedApplications = useMemo(
-    () => filteredApplications.slice((page - 1) * pageSize, page * pageSize),
-    [filteredApplications, page, pageSize]
+    () => filteredApplications.slice((activePage - 1) * pageSize, activePage * pageSize),
+    [filteredApplications, activePage, pageSize]
   );
   const openMatchJobs = useMemo(
     () => isMatchingView ? visibleJobs.filter(isJobIndexable) : [],
@@ -1657,26 +1658,25 @@ export function AdminCandidatesPanel({
       </section>
       ) : (
       <section id="job-applicants" className="accent-card scroll-mt-28 p-7">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold leading-tight text-[var(--color-ink)]">
-              Job Applicants
-            </h2>
-          </div>
-
-          <div className="grid w-full min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
+        <div className="flex flex-col gap-3 border-b border-[var(--color-line)] pb-4 md:flex-row md:items-center">
+          <h2 className="shrink-0 text-xl font-semibold leading-tight text-[var(--color-ink)]">
+            Candidates
+          </h2>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
             <input
+              type="search"
+              aria-label="Search candidates"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search name, company, designation or job"
-              className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
+              className="h-10 w-full min-w-0 max-w-lg rounded-lg border border-[var(--color-line)] bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)] md:flex-[1_1_14rem]"
             />
             {roleAccess.modules.reports && roleAccess.fields["reports.download"] ? (
               <button
                 type="button"
                 onClick={handleApplicantDownload}
                 disabled={filteredApplications.length === 0}
-                className="h-[50px] rounded-2xl bg-[var(--color-dark)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)] disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-10 rounded-lg bg-[var(--color-dark)] px-4 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)] disabled:cursor-not-allowed disabled:opacity-60 md:ml-auto"
               >
                 Download Applicant Details
               </button>
@@ -1684,8 +1684,8 @@ export function AdminCandidatesPanel({
           </div>
         </div>
 
-        <div className="mt-5 grid min-w-0 gap-5 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)]">
-          <aside aria-label="Candidate search filters" className="candidate-filter-sidebar min-w-0 self-start rounded-xl border border-[var(--color-line)] bg-white p-4">
+        <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-[clamp(12rem,18vw,15rem)_minmax(0,1fr)]">
+          <aside aria-label="Candidate search filters" className="candidate-filter-sidebar min-w-0 self-start rounded-xl border border-[var(--color-line)] bg-white p-3 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="font-semibold">Filters</h3>
               <button type="button" onClick={resetAdvancedFilters} className="text-sm font-semibold underline">Clear all</button>
@@ -1856,9 +1856,6 @@ export function AdminCandidatesPanel({
             </details>
           </aside>
           <div className="min-w-0">
-            <p role="status" className="text-sm font-semibold text-[var(--color-muted)]">
-              {isLoading ? "Loading candidates…" : `${filteredApplications.length} matching candidates`}
-            </p>
 
         {error ? <p className="mt-4 text-sm font-medium text-red-700">{error}</p> : null}
         {viewMessage ? (
@@ -1870,9 +1867,9 @@ export function AdminCandidatesPanel({
         ) : filteredApplications.length === 0 ? (
           <p className="muted-copy mt-6 text-sm">No candidates matched the current filters.</p>
         ) : (
-          <div className="mt-6 overflow-hidden rounded-[1.6rem] border border-[var(--color-line)] bg-white">
-            <div className="overflow-x-auto">
-              <table className="min-w-[1360px] border-collapse">
+          <div className="overflow-hidden rounded-[1.6rem] border border-[var(--color-line)] bg-white">
+            <div className="overflow-x-auto" role="region" aria-label="Candidate results table" tabIndex={0}>
+              <table className="w-full min-w-[1040px] table-fixed border-collapse [&_td]:px-2.5 [&_th]:px-2.5">
                 <thead>
                   <tr className="sticky top-0 z-10 bg-[#f3f8f9] text-left shadow-[0_1px_0_var(--color-line)]">
                     {[
@@ -1889,9 +1886,9 @@ export function AdminCandidatesPanel({
                       <th
                         key={heading}
                         className={`whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)] ${
-                          heading === "Candidate" ? "sticky left-0 z-20 bg-[#f3f8f9] shadow-[1px_0_0_var(--color-line)]" : ""
+                          heading === "Candidate" ? "sticky left-0 z-20 w-[142px] bg-[#f3f8f9] shadow-[1px_0_0_var(--color-line)]" : ""
                         } ${
-                          heading === "Actions" ? "w-[240px] min-w-[240px]" : ""
+                          heading === "Actions" ? "w-[190px]" : heading === "Contact" ? "w-[160px]" : heading === "Resume" ? "w-[88px]" : heading === "Stage" ? "w-[116px]" : heading === "Applied Date" ? "w-[108px]" : ""
                         }`}
                       >
                         {heading}
@@ -1909,7 +1906,7 @@ export function AdminCandidatesPanel({
                     <tr
                       key={application.id}
                       className={
-                        index === filteredApplications.length - 1
+                        index === paginatedApplications.length - 1
                           ? "align-top"
                           : "align-top border-b border-[var(--color-line)]"
                       }
@@ -2001,8 +1998,8 @@ export function AdminCandidatesPanel({
                           timeStyle: "short",
                         })}
                       </td>
-                      <td className="relative w-[240px] min-w-[240px] px-4 py-4 align-middle text-right">
-                        <div className="flex flex-nowrap items-center justify-end gap-2">
+                      <td className="relative px-2.5 py-3 align-middle text-right">
+                        <div className="flex flex-wrap items-center justify-end gap-1">
                           <a
                             href={`/admin/candidates/${application.id}`}
                             className="shrink-0 rounded-xl border border-[var(--color-line)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"
@@ -2091,15 +2088,15 @@ export function AdminCandidatesPanel({
             </div>
           </div>
         )}
-        {!isLoading && filteredApplications.length > pageSize ? (
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <p className="muted-copy text-sm">
-              Showing {(page - 1) * pageSize + 1}-{Math.min(page * pageSize, filteredApplications.length)} of{" "}
+        {!isLoading && filteredApplications.length > 0 ? (
+          <nav aria-label="Candidate results pagination" className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-line)] pt-3">
+            <p role="status" className="muted-copy text-sm">
+              Showing {(activePage - 1) * pageSize + 1}–{Math.min(activePage * pageSize, filteredApplications.length)} of{" "}
               {filteredApplications.length} candidates
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2 text-sm text-[var(--color-muted)]">
-                Rows
+                Rows per page
                 <select
                   value={pageSize}
                   onChange={(event) => {
@@ -2117,22 +2114,23 @@ export function AdminCandidatesPanel({
               </label>
               <button
                 type="button"
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-                disabled={page === 1}
+                onClick={() => setPage(Math.max(1, activePage - 1))}
+                disabled={activePage === 1}
                 className="rounded-xl border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Prev
+                Previous
               </button>
+              <span className="text-sm tabular-nums text-[var(--color-muted)]">Page {activePage} of {pageCount}</span>
               <button
                 type="button"
-                onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
-                disabled={page === pageCount}
+                onClick={() => setPage(Math.min(pageCount, activePage + 1))}
+                disabled={activePage === pageCount}
                 className="rounded-xl border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Next
               </button>
             </div>
-          </div>
+          </nav>
         ) : null}
           </div>
         </div>
