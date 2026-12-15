@@ -344,7 +344,7 @@ export function AdminCandidatesPanel({
   const [savedCandidateViews, setSavedCandidateViews] = useState<SavedViewRecord[]>([]);
   const [selectedSavedViewId, setSelectedSavedViewId] = useState("");
   const [matchJobId, setMatchJobId] = useState("");
-  const [minimumMatchScore, setMinimumMatchScore] = useState(35);
+  const [matchScoreRange, setMatchScoreRange] = useState("any");
   const [page, setPage] = useState(1);
   const [actionMenuApplicationId, setActionMenuApplicationId] = useState("");
   const [editingApplication, setEditingApplication] = useState<JobApplication | null>(null);
@@ -840,10 +840,15 @@ export function AdminCandidatesPanel({
         application,
         match: scoreCandidateForJob(application, selectedMatchJob),
       }))
-      .filter(({ match }) => match.score >= minimumMatchScore)
+      .filter(({ match }) => {
+        if (matchScoreRange === "50-60") return match.score >= 50 && match.score <= 60;
+        if (matchScoreRange === "61-75") return match.score >= 61 && match.score <= 75;
+        if (matchScoreRange === "76-100") return match.score >= 76 && match.score <= 100;
+        return true;
+      })
       .sort((first, second) => second.match.score - first.match.score)
       .slice(0, 25);
-  }, [minimumMatchScore, selectedMatchJob, visibleApplications]);
+  }, [matchScoreRange, selectedMatchJob, visibleApplications]);
 
   async function handleStageChange(
     id: string,
@@ -1543,15 +1548,15 @@ export function AdminCandidatesPanel({
               ))}
             </select>
             <select
-              aria-label="Minimum match score"
-              value={minimumMatchScore}
-              onChange={(event) => setMinimumMatchScore(Number(event.target.value))}
+              aria-label="Match score range"
+              value={matchScoreRange}
+              onChange={(event) => setMatchScoreRange(event.target.value)}
               className="rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
             >
-              <option value={0}>Any score</option>
-              <option value={35}>35+ score</option>
-              <option value={55}>55+ score</option>
-              <option value={75}>75+ score</option>
+              <option value="any">Any score</option>
+              <option value="50-60">50–60 score</option>
+              <option value="61-75">61–75 score</option>
+              <option value="76-100">76–100 score</option>
             </select>
           </div>
         </div>
