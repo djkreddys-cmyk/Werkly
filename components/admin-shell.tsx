@@ -72,6 +72,8 @@ const moduleSections: Array<{
     description: "Client onboarding and existing clients",
     items: [
       { href: "/admin/clients", label: "Clients" },
+      { href: "/admin/clients/leads", label: "Leads" },
+      { href: "/admin/clients/transfer-approvals", label: "Transfer Approvals" },
       { href: "/admin/reports/clients", label: "Reports" },
     ],
   },
@@ -365,6 +367,9 @@ export function AdminShell({
       return {
         ...section,
         items: section.items.filter((item) => {
+          if (item.href === "/admin/clients/transfer-approvals") {
+            return isAdminView;
+          }
           if (item.href.includes("/reports/")) {
             return roleAccess.modules.reports;
           }

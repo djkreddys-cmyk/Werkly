@@ -1,5 +1,7 @@
 "use client";
 
+import { DEFAULT_ROWS_PER_PAGE, ROWS_PER_PAGE_OPTIONS, getListPage, ListPagination } from "@/components/list-pagination";
+
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { applicantFieldOptions, CandidateFieldFilter, CandidateSalaryFilter, compensationFields, emptyCandidateFieldFilter, matchesCandidateField, readCandidateFieldFilter } from "@/components/candidate-field-filter";
 import { useCrmAccessControl } from "@/hooks/use-crm-access-control";
@@ -348,6 +350,7 @@ export function AdminCandidatesPanel({
   const [selectedSavedViewId, setSelectedSavedViewId] = useState("");
   const [matchJobId, setMatchJobId] = useState("");
   const [matchScoreRange, setMatchScoreRange] = useState("any");
+  const [matchPage, setMatchPage] = useState(1);
   const [page, setPage] = useState(1);
   const [actionMenuApplicationId, setActionMenuApplicationId] = useState("");
   const [editingApplication, setEditingApplication] = useState<JobApplication | null>(null);
@@ -818,7 +821,7 @@ export function AdminCandidatesPanel({
     setPage(1);
   }, [query, stageFilter, fieldFilter, skillFilter, locationFilter, experienceFilter, noticeFilter, languageFilter, genderFilter, recruiterFilter, clientFilter, jobFilter, websiteOnly, visibleApplications.length]);
 
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_ROWS_PER_PAGE);
   const pageCount = Math.max(1, Math.ceil(filteredApplications.length / pageSize));
   const activePage = Math.min(page, pageCount);
   const paginatedApplications = useMemo(
@@ -849,9 +852,9 @@ export function AdminCandidatesPanel({
         if (matchScoreRange === "76-100") return match.score >= 76 && match.score <= 100;
         return true;
       })
-      .sort((first, second) => second.match.score - first.match.score)
-      .slice(0, 25);
+      .sort((first, second) => second.match.score - first.match.score);
   }, [matchScoreRange, selectedMatchJob, visibleApplications]);
+  const matchingPage = getListPage(matchedCandidates, matchPage);
 
   async function handleStageChange(
     id: string,
@@ -1540,7 +1543,7 @@ export function AdminCandidatesPanel({
             <select
               aria-label="Open job to match"
               value={selectedMatchJob?.id ?? ""}
-              onChange={(event) => setMatchJobId(event.target.value)}
+              onChange={(event) => { setMatchJobId(event.target.value); setMatchPage(1); }}
               className="rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
             >
               {openMatchJobs.map((job) => (
@@ -1553,7 +1556,7 @@ export function AdminCandidatesPanel({
             <select
               aria-label="Match score range"
               value={matchScoreRange}
-              onChange={(event) => setMatchScoreRange(event.target.value)}
+              onChange={(event) => { setMatchScoreRange(event.target.value); setMatchPage(1); }}
               className="rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--color-dark)]"
             >
               <option value="any">Any score</option>
@@ -1599,11 +1602,11 @@ export function AdminCandidatesPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {matchedCandidates.map(({ application, match }, index) => (
+                  {matchingPage.rows.map(({ application, match }, index) => (
                     <tr
                       key={`${application.id}-${selectedMatchJob.id}`}
                       className={
-                        index === matchedCandidates.length - 1
+                        index === matchingPage.rows.length - 1
                           ? "align-top"
                           : "align-top border-b border-[var(--color-line)]"
                       }
@@ -1673,6 +1676,7 @@ export function AdminCandidatesPanel({
             </div>
           </div>
         )}
+        <ListPagination page={matchingPage.page} pageCount={matchingPage.pageCount} total={matchedCandidates.length} label="Matching candidates pagination" onPageChange={setMatchPage} />
       </section>
       ) : (
       <section id="job-applicants" className="accent-card scroll-mt-28 p-7">
@@ -2135,7 +2139,7 @@ export function AdminCandidatesPanel({
                   }}
                   className="rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
                 >
-                  {[10, 15, 25, 50].map((size) => (
+                  {ROWS_PER_PAGE_OPTIONS.map((size) => (
                     <option key={size} value={size}>
                       {size}
                     </option>

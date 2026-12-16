@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { getListPage, ListPagination } from "@/components/list-pagination";
 import type { JobSummary } from "@/lib/jobs";
 import { JobShareButton } from "@/components/job-share-button";
 import { EnquiryModal } from "@/components/enquiry-modal";
@@ -24,6 +25,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
   const [locationFilter, setLocationFilter] = useState("all");
   const [employmentTypeFilter, setEmploymentTypeFilter] = useState("all");
   const [experienceFilter, setExperienceFilter] = useState("all");
+  const [requestedPage, setPage] = useState(1);
   const experienceOptions = useMemo(() => Array.from(new Set(jobs.map(job => job.experience).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [jobs]);
 
   const sectorOptions = useMemo(
@@ -66,6 +68,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
       return matchesQuery && matchesSector && matchesLocation && matchesType && (experienceFilter === "all" || job.experience === experienceFilter);
     });
   }, [employmentTypeFilter, experienceFilter, jobs, locationFilter, query, sectorFilter]);
+  const { page, pageCount, rows } = getListPage(filteredJobs, requestedPage);
 
   return (
     <section className="public-job-results space-y-6">
@@ -78,7 +81,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
             </span>
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setPage(1); }}
               placeholder="Title, skills, job ID or keyword"
               className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
             />
@@ -86,7 +89,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
 
           <label className="block">
             <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">Experience</span>
-            <select value={experienceFilter} onChange={event => setExperienceFilter(event.target.value)} className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] focus:border-[var(--color-dark)]">
+            <select value={experienceFilter} onChange={event => { setExperienceFilter(event.target.value); setPage(1); }} className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] focus:border-[var(--color-dark)]">
               <option value="all">All experience levels</option>
               {experienceOptions.map(option => <option key={option} value={option}>{option}</option>)}
             </select>
@@ -97,7 +100,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
             </span>
             <select
               value={sectorFilter}
-              onChange={(event) => setSectorFilter(event.target.value)}
+              onChange={(event) => { setSectorFilter(event.target.value); setPage(1); }}
               className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
             >
               <option value="all">All sectors</option>
@@ -115,7 +118,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
             </span>
             <select
               value={locationFilter}
-              onChange={(event) => setLocationFilter(event.target.value)}
+              onChange={(event) => { setLocationFilter(event.target.value); setPage(1); }}
               className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
             >
               <option value="all">All locations</option>
@@ -133,7 +136,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
             </span>
             <select
               value={employmentTypeFilter}
-              onChange={(event) => setEmploymentTypeFilter(event.target.value)}
+              onChange={(event) => { setEmploymentTypeFilter(event.target.value); setPage(1); }}
               className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
             >
               <option value="all">All types</option>
@@ -148,8 +151,8 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p role="status" className="text-sm text-[var(--color-muted)]">
-            Showing <span className="font-semibold text-[var(--color-ink)]">{filteredJobs.length}</span>{" "}
-            active jobs
+            <span className="font-semibold text-[var(--color-ink)]">{filteredJobs.length}</span>{" "}
+            matching jobs
           </p>
           <button
             type="button"
@@ -159,6 +162,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
               setLocationFilter("all");
               setEmploymentTypeFilter("all");
               setExperienceFilter("all");
+              setPage(1);
             }}
             className="rounded-2xl border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"
           >
@@ -173,7 +177,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
             No jobs matched the current filters.
           </div>
         ) : (
-          filteredJobs.map((job) => (
+          rows.map((job) => (
             <article key={job.id} className="rounded-2xl border border-[var(--color-line)] bg-white p-5 shadow-[0_10px_28px_rgba(15,47,54,0.05)]">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -273,11 +277,11 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
                   </td>
                 </tr>
               ) : (
-                filteredJobs.map((job, index) => (
+                rows.map((job, index) => (
                   <tr
                     key={job.id}
                     className={
-                      index === filteredJobs.length - 1
+                      index === rows.length - 1
                         ? "align-middle"
                         : "align-middle border-b border-[var(--color-line)]"
                     }
@@ -336,6 +340,7 @@ export function PublicJobsTable({ jobs, initialQuery = "" }: { jobs: JobSummary[
           </table>
         </div>
       </div>
+      <ListPagination page={page} pageCount={pageCount} total={filteredJobs.length} label="Job results pagination" onPageChange={setPage} />
     </section>
   );
 }

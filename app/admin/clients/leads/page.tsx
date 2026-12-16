@@ -1,14 +1,14 @@
 import { AdminShell } from "@/components/admin-shell";
-import { AdminClientsWorkspace } from "@/components/admin-clients-workspace";
+import { AdminClientsPanel } from "@/components/admin-crm-dashboard";
 
 export default function AdminClientLeadsPage() {
   return (
     <AdminShell
       eyebrow="Clients"
-      title="Manage leads and existing clients in one workspace."
-      description="Switch between client leads and onboarded clients, then add new records from the selected view."
+      title="Leads"
+      description="Review and manage client leads."
     >
-      <AdminClientsWorkspace initialView="leads" />
+      <AdminClientsPanel viewMode="leads" />
     </AdminShell>
   );
 }

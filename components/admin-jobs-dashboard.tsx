@@ -1,5 +1,7 @@
 "use client";
 
+import { DEFAULT_ROWS_PER_PAGE, ROWS_PER_PAGE_OPTIONS } from "@/components/list-pagination";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ClientRecord, EmployeeRecord } from "@/lib/crm";
 import { useCrmAccessControl } from "@/hooks/use-crm-access-control";
@@ -480,7 +482,7 @@ export function AdminJobsDashboard({
   const [recruiterFilter, setRecruiterFilter] = useState("all");
   const [clientFilter, setClientFilter] = useState("all");
   const [jobsPage, setJobsPage] = useState(1);
-  const [jobsPageSize, setJobsPageSize] = useState(8);
+  const [jobsPageSize, setJobsPageSize] = useState<number>(DEFAULT_ROWS_PER_PAGE);
   const [stageDraft, setStageDraft] = useState<{
     application: JobApplication;
     stage: JobApplicationStage;
@@ -2584,7 +2586,7 @@ Werkly Team`;
                   }}
                   className="rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
                 >
-                  {[8, 15, 25, 50].map((size) => (
+                  {ROWS_PER_PAGE_OPTIONS.map((size) => (
                     <option key={size} value={size}>
                       {size}
                     </option>

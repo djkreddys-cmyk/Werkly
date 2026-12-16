@@ -122,6 +122,16 @@ export function isLeadOnboardingStatus(value?: string): boolean {
   );
 }
 
+export function isClientLeadConversionReady(client: ClientRecord): boolean {
+  const followUp = normalizeClientFollowUpStatus(client.followUpStatus);
+  return (
+    client.status !== "inactive" &&
+    (client.onboardingStatus === "proposal-shared" || client.onboardingStatus === "negotiation") &&
+    (followUp === "in-discussion" || followUp === "positive-need-followup") &&
+    Boolean(client.assignedEmployeeId && client.contactPerson?.trim() && client.sector?.trim() && client.branch?.trim())
+  );
+}
+
 export type ClientRecord = {
   id: string;
   companyName: string;

@@ -1,6 +1,9 @@
 "use client";
 
+import { DEFAULT_ROWS_PER_PAGE, ROWS_PER_PAGE_OPTIONS } from "@/components/list-pagination";
+
 import Link from "next/link";
+import { clientLeadQueues, clientLeadStageViews, type ClientLeadView } from "@/lib/client-lead-views";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type {
@@ -8,13 +11,13 @@ import type {
   ClientOnboardingStatus,
   ClientRecord,
   ClientStatus,
-  ClientTransferRequestRecord,
   EmployeeEducationEntry,
   EmployeeExperienceEntry,
   EmployeeRecord,
   EmployeeStatus,
 } from "@/lib/crm";
 import {
+  isClientLeadConversionReady,
   isLeadOnboardingStatus,
   normalizeClientFollowUpStatus,
   normalizeGeneralClientFollowUpStatus,
@@ -442,7 +445,8 @@ function useAdminCrmData() {
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [attendance, setAttendance] = useState<AttendanceSessionRecord[]>([]);
   const [activity, setActivity] = useState<ScreenActivityRecord[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -517,6 +521,7 @@ function useAdminCrmData() {
 
   useEffect(() => {
     if (!token) {
+      setIsLoading(false);
       return;
     }
 
@@ -525,6 +530,7 @@ function useAdminCrmData() {
         applyCrmData(data);
       })
       .catch((loadError) => {
+        setLoadFailed(true);
         setError(
           formatErrorMessage(
             loadError instanceof Error ? loadError.message : "Unable to load CRM data."
@@ -541,6 +547,7 @@ function useAdminCrmData() {
     attendance,
     activity,
     isLoading,
+    loadFailed,
     message,
     error,
     setMessage,
@@ -1158,47 +1165,36 @@ function CrmEmployeesList({
 
 function CrmClientsList({
   clients,
+  isLoading,
+  loadFailed,
   viewMode = "existing",
+  leadView,
+  onAddLead,
   canManageActions,
   canDelete,
-  isSuperAdmin,
-  employeeOptions = [],
   onTransfer,
   onFollowUp,
   onEdit,
   onConvertLead,
   onDelete,
-  onBulkAssignment,
-  onBulkFollowUp,
   onProposalSent,
 }: {
   clients: ClientRecord[];
+  isLoading: boolean;
+  loadFailed: boolean;
   viewMode?: "existing" | "leads";
+  leadView?: ClientLeadView;
+  onAddLead?: () => void;
   canManageActions: boolean;
   canDelete: boolean;
-  isSuperAdmin: boolean;
-  employeeOptions?: EmployeeRecord[];
   onTransfer: (client: ClientRecord) => void;
   onFollowUp: (client: ClientRecord) => void;
   onEdit?: (client: ClientRecord) => void;
   onConvertLead?: (client: ClientRecord) => void;
   onDelete: (client: ClientRecord) => void;
-  onBulkAssignment?: (
-    clientIds: string[],
-    action: "assign" | "unassign",
-    assignedEmployeeId?: string
-  ) => Promise<void>;
-  onBulkFollowUp?: (
-    clientIds: string[],
-    payload: {
-      followUpStatus: ClientFollowUpStatus;
-      nextFollowUpDate?: string;
-      lastFollowUpDate?: string;
-      followUpNotes?: string;
-    }
-  ) => Promise<void>;
   onProposalSent?: () => void | Promise<void>;
 }) {
+  const router = useRouter();
   const [selectedClientJobs, setSelectedClientJobs] = useState<ClientRecord | null>(null);
   const [proposalClient, setProposalClient] = useState<ClientRecord | null>(null);
   const [agreementClient, setAgreementClient] = useState<ClientRecord | null>(null);
@@ -1207,38 +1203,21 @@ function CrmClientsList({
     typeof window !== "undefined" ? window.localStorage.getItem("werklyAdminToken") ?? "" : ""
   );
   const [query, setQuery] = useState(() =>
-    typeof window !== "undefined" ? window.localStorage.getItem("werklyClientsQuery") ?? "" : ""
+    !leadView && typeof window !== "undefined" ? window.localStorage.getItem("werklyClientsQuery") ?? "" : ""
   );
-  const [statusFilter, setStatusFilter] = useState(() =>
-    typeof window !== "undefined"
-      ? window.localStorage.getItem("werklyClientsStatus") ?? "all"
-      : "all"
+  const [statusFilter, setStatusFilter] = useState<ClientStatus>(() =>
+    typeof window !== "undefined" &&
+    window.localStorage.getItem(`werklyClientStatusTab-${viewMode}`) === "inactive"
+      ? "inactive"
+      : "active"
   );
-  const [onboardingFilter, setOnboardingFilter] = useState(() =>
-    typeof window !== "undefined"
-      ? window.localStorage.getItem(`werklyClientsOnboarding-${viewMode}`) ??
-        (viewMode === "leads" ? "lead-only" : "onboarded")
-      : viewMode === "leads"
-        ? "lead-only"
-        : "onboarded"
-  );
+  const onboardingFilter = viewMode === "leads" ? "lead-only" : "onboarded";
   const [followUpFilter, setFollowUpFilter] = useState(() =>
-    typeof window !== "undefined"
+    !leadView && typeof window !== "undefined"
       ? window.localStorage.getItem(`werklyClientsFollowUp-${viewMode}`) ?? "all"
       : "all"
   );
   const [page, setPage] = useState(1);
-  const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
-  const [showAssignPopup, setShowAssignPopup] = useState(false);
-  const [showBulkFollowUpPopup, setShowBulkFollowUpPopup] = useState(false);
-  const [bulkAssignedEmployeeId, setBulkAssignedEmployeeId] = useState("");
-  const [bulkFollowUpStatus, setBulkFollowUpStatus] =
-    useState<ClientFollowUpStatus>("awaiting-response");
-  const [bulkFollowUpNextDate, setBulkFollowUpNextDate] = useState("");
-  const [bulkFollowUpLastDate, setBulkFollowUpLastDate] = useState("");
-  const [bulkFollowUpNotes, setBulkFollowUpNotes] = useState("");
-  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
-  const [isSavingBulkLeadFollowUp, setIsSavingBulkLeadFollowUp] = useState(false);
   const showFollowUpTracking = viewMode === "leads";
 
   useEffect(() => {
@@ -1249,8 +1228,6 @@ function CrmClientsList({
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setSelectedClientJobs(null);
-        setShowAssignPopup(false);
-        setShowBulkFollowUpPopup(false);
       }
     };
 
@@ -1263,30 +1240,21 @@ function CrmClientsList({
       return;
     }
 
-    if (viewMode === "existing" && onboardingFilter !== "onboarded") {
-      setOnboardingFilter("onboarded");
-      return;
-    }
-
-    if (viewMode === "leads" && onboardingFilter === "onboarded") {
-      setOnboardingFilter("lead-only");
-      return;
-    }
-
+    window.localStorage.setItem(`werklyClientStatusTab-${viewMode}`, statusFilter);
+    if (leadView) return;
     window.localStorage.setItem("werklyClientsQuery", query);
-    window.localStorage.setItem("werklyClientsStatus", statusFilter);
     window.localStorage.setItem(`werklyClientsOnboarding-${viewMode}`, onboardingFilter);
     if (showFollowUpTracking) {
       window.localStorage.setItem(`werklyClientsFollowUp-${viewMode}`, followUpFilter);
     }
-  }, [followUpFilter, onboardingFilter, query, showFollowUpTracking, statusFilter, viewMode]);
+  }, [followUpFilter, leadView, onboardingFilter, query, showFollowUpTracking, statusFilter, viewMode]);
 
   useEffect(() => {
     setPage(1);
-    setSelectedLeadIds([]);
   }, [viewMode]);
 
   const filteredClients = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
     return clients.filter((client) => {
       const matchesQuery =
         !query ||
@@ -1303,16 +1271,13 @@ function CrmClientsList({
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(query.trim().toLowerCase()));
 
-      const matchesStatus =
-        statusFilter === "all" || (client.status || "active") === statusFilter;
+      const matchesStatus = (client.status || "active") === statusFilter;
 
-      const safeOnboardingStatus = (client.onboardingStatus || "new-lead") as ClientOnboardingStatus;
+      const safeOnboardingStatus = (client.onboardingStatus || (viewMode === "existing" ? "onboarded" : "new-lead")) as ClientOnboardingStatus;
       const effectiveOnboardingFilter =
         viewMode === "existing" ? "onboarded" : onboardingFilter;
       const matchesOnboarding =
-        effectiveOnboardingFilter === "all"
-          ? true
-          : effectiveOnboardingFilter === "lead-only"
+        effectiveOnboardingFilter === "lead-only"
             ? clientLeadStatuses.includes(safeOnboardingStatus)
             : safeOnboardingStatus === effectiveOnboardingFilter;
 
@@ -1322,11 +1287,18 @@ function CrmClientsList({
           ? true
           : safeFollowUpStatus === followUpFilter;
 
-      return matchesQuery && matchesStatus && matchesOnboarding && matchesFollowUp;
+      const matchesLeadView = !leadView || (
+        leadView === "unassigned" ? !client.assignedEmployeeId :
+        leadView === "assigned" ? Boolean(client.assignedEmployeeId) :
+        leadView === "overdue-follow-ups" ? Boolean(client.nextFollowUpDate && client.nextFollowUpDate < today) :
+        leadView === "conversion-ready" ? isClientLeadConversionReady(client) :
+        safeOnboardingStatus === leadView
+      );
+      return matchesQuery && matchesStatus && matchesOnboarding && matchesFollowUp && matchesLeadView;
     });
-  }, [clients, followUpFilter, onboardingFilter, query, showFollowUpTracking, statusFilter, viewMode]);
+  }, [clients, followUpFilter, leadView, onboardingFilter, query, showFollowUpTracking, statusFilter, viewMode]);
 
-  const [pageSize, setPageSize] = useState(8);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_ROWS_PER_PAGE);
   const pageCount = Math.max(1, Math.ceil(filteredClients.length / pageSize));
   const activePage = Math.min(page, pageCount);
   const paginatedClients = useMemo(
@@ -1334,349 +1306,67 @@ function CrmClientsList({
     [activePage, filteredClients, pageSize]
   );
 
-  const allVisibleLeadIds = useMemo(
-    () => (viewMode === "leads" ? filteredClients.map((client) => client.id) : []),
-    [filteredClients, viewMode]
+
+  const searchInput = (
+    <input
+      type="search"
+      aria-label={viewMode === "leads" ? "Search leads" : "Search clients"}
+      value={query}
+      onChange={(event) => { setQuery(event.target.value); setPage(1); }}
+      placeholder="Search client, contact, owner"
+      className="h-11 w-full min-w-0 rounded-2xl border border-[var(--color-line)] bg-white px-4 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
+    />
   );
-
-  const allVisibleLeadsSelected =
-    viewMode === "leads" &&
-    allVisibleLeadIds.length > 0 &&
-    allVisibleLeadIds.every((id) => selectedLeadIds.includes(id));
-
-  function exportCurrentView() {
-    const workbookMarkup = `<!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <style>
-      table { border-collapse: collapse; width: 100%; font-family: Arial, sans-serif; }
-      th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; vertical-align: top; }
-      th { background: #eaf2f4; font-weight: 700; }
-    </style>
-  </head>
-  <body>
-    <h1>Clients Current View</h1>
-    <table>
-      <thead>
-        <tr>
-          <th>Client</th>
-          <th>Contact</th>
-          <th>Owner</th>
-          <th>Onboarding</th>
-          ${showFollowUpTracking ? "<th>Follow-Up</th>" : ""}
-          <th>Jobs</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${filteredClients
-          .map(
-            (client) => `<tr>
-              <td>${client.companyName}</td>
-              <td>${[client.contactPerson, client.secondaryContactPerson].filter(Boolean).join(" / ")}</td>
-              <td>${client.assignedEmployeeName || "Not assigned"}</td>
-              <td>${client.onboardingStatus || "new-lead"}</td>
-              ${
-                showFollowUpTracking
-                  ? `<td>${formatClientStageLabel(
-                      normalizeClientFollowUpStatus(client.followUpStatus)
-                    )}</td>`
-                  : ""
-              }
-              <td>${client.linkedJobsCount}</td>
-              <td>${client.status}</td>
-            </tr>`
-          )
-          .join("")}
-      </tbody>
-    </table>
-  </body>
-</html>`;
-
-    const blob = new Blob([workbookMarkup], {
-      type: "application/vnd.ms-excel;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "clients-current-view.xls";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }
-
-  async function saveCurrentClientsView() {
-    if (!token) {
-      return;
-    }
-
-    try {
-      await fetch("/api/admin/saved-views", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          moduleKey: "clients",
-          viewKey: "assigned-clients",
-          viewName: `Clients View ${new Date().toLocaleString("en-IN", {
-            day: "2-digit",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-          })}`,
-          filters: {
-            query,
-            statusFilter,
-            onboardingFilter,
-            ...(showFollowUpTracking ? { followUpFilter } : {}),
-          },
-          columns: [
-            "client",
-            "contact",
-            "owner",
-            "onboarding",
-            ...(showFollowUpTracking ? ["followUp"] : []),
-            "jobs",
-            "status",
-          ],
-        }),
-      });
-    } catch {
-      // Keep the page usable even if saved-view persistence fails.
-    }
-  }
-
-  function downloadLeadSample() {
-    const sampleCsv = [
-      [
-        "Company Name",
-        "Contact Person",
-        "Contact Email",
-        "Contact Phone",
-        "Second Contact Person",
-        "Second Contact Email",
-        "Second Contact Phone",
-        "Lead Source",
-        "Sector",
-        "Branch",
-      ],
-      [
-        "Acme Industries",
-        "Ravi Kumar",
-        "ravi@acme.com",
-        "9876543210",
-        "Anil Kumar",
-        "anil@acme.com",
-        "9876500000",
-        "Referral",
-        "Manufacturing",
-        "Hyderabad",
-      ],
-      [
-        "BlueWave Tech",
-        "Sneha Reddy",
-        "sneha@bluewave.com",
-        "9123456780",
-        "",
-        "",
-        "",
-        "Website",
-        "Technology",
-        "Bangalore",
-      ],
-    ]
-      .map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","))
-      .join("\n");
-
-    const blob = new Blob([sampleCsv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "client-leads-sample.csv";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }
-
-  async function submitBulkAssignment(action: "assign" | "unassign") {
-    if (!onBulkAssignment || selectedLeadIds.length === 0) {
-      return;
-    }
-
-    if (action === "assign" && !bulkAssignedEmployeeId) {
-      return;
-    }
-
-    setIsBulkUpdating(true);
-
-    try {
-      await onBulkAssignment(
-        selectedLeadIds,
-        action,
-        action === "assign" ? bulkAssignedEmployeeId : undefined
-      );
-      setSelectedLeadIds([]);
-      setShowAssignPopup(false);
-      setBulkAssignedEmployeeId("");
-    } finally {
-      setIsBulkUpdating(false);
-    }
-  }
-
-  async function submitBulkFollowUp() {
-    if (!onBulkFollowUp || selectedLeadIds.length === 0) {
-      return;
-    }
-
-    setIsSavingBulkLeadFollowUp(true);
-
-    try {
-      await onBulkFollowUp(selectedLeadIds, {
-        followUpStatus: bulkFollowUpStatus,
-        nextFollowUpDate: bulkFollowUpNextDate || undefined,
-        lastFollowUpDate: bulkFollowUpLastDate || undefined,
-        followUpNotes: bulkFollowUpNotes || undefined,
-      });
-      setSelectedLeadIds([]);
-      setShowBulkFollowUpPopup(false);
-      setBulkFollowUpStatus("awaiting-response");
-      setBulkFollowUpNextDate("");
-      setBulkFollowUpLastDate("");
-      setBulkFollowUpNotes("");
-    } finally {
-      setIsSavingBulkLeadFollowUp(false);
-    }
-  }
-
-  function resetFilters() {
-    setQuery("");
-    setStatusFilter("all");
-    setOnboardingFilter(viewMode === "leads" ? "lead-only" : "onboarded");
-    setFollowUpFilter("all");
-    setSelectedLeadIds([]);
-    setPage(1);
-  }
 
   return (
     <>
       <section className="accent-card p-6">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="eyebrow">Clients</p>
-            <h3 className="mt-4 text-2xl font-semibold text-[var(--color-ink)]">
-              {viewMode === "leads" ? "Client leads and follow-up tracker" : "Assigned client accounts"}
-            </h3>
-            <p className="muted-copy mt-2 text-sm">
-              {viewMode === "leads"
-                ? "Track lead-stage clients, next follow-up dates, and ownership before they become fully onboarded accounts."
-                : "Review onboarded clients, account ownership, linked jobs, and agreement status in one table."}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-2xl font-semibold text-[var(--color-ink)]">{viewMode === "leads" ? "Leads" : "Clients"}</h2>
+            <div role="group" aria-label={viewMode === "leads" ? "Lead status" : "Client status"} className="inline-flex gap-1 rounded-lg border border-[var(--color-line)] p-1">
+              {(["active", "inactive"] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  aria-pressed={statusFilter === status}
+                  onClick={() => { setStatusFilter(status); setPage(1); }}
+                  className="rounded-md px-3 py-1.5 text-sm font-semibold capitalize text-[var(--color-ink)] aria-pressed:bg-[var(--color-dark)] aria-pressed:text-white"
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
           </div>
-          <span className="rounded-full bg-[rgba(8,96,108,0.08)] px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-dark)]">
-            {filteredClients.length} clients
-          </span>
-        </div>
-
-        {viewMode === "leads" ? (
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={downloadLeadSample}
-              className="rounded-2xl border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"
-            >
-              Download Sample CSV
-            </button>
-            {isSuperAdmin ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowAssignPopup(true)}
-                  disabled={selectedLeadIds.length === 0}
-                  className="rounded-2xl border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Assign
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void submitBulkAssignment("unassign")}
-                  disabled={selectedLeadIds.length === 0 || isBulkUpdating}
-                  className="rounded-2xl border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Unassign
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowBulkFollowUpPopup(true)}
-                  disabled={selectedLeadIds.length === 0}
-                  className="rounded-2xl border border-[var(--color-line)] px-4 py-2 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Update Follow-Up
-                </button>
-              </>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div
-          className={`mt-5 grid gap-3 md:grid-cols-2 xl:items-end ${
-            viewMode === "leads"
-              ? "xl:grid-cols-[minmax(240px,1fr)_180px_220px_220px_auto_auto_auto]"
-              : "xl:grid-cols-[minmax(240px,1fr)_180px_auto_auto_auto]"
-          }`}
-        >
-          <input
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setPage(1);
-            }}
-            placeholder="Search client, contact, owner"
-            className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
-          />
-          <select
-            value={statusFilter}
-            onChange={(event) => {
-              setStatusFilter(event.target.value);
-              setPage(1);
-            }}
-            className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-          {viewMode === "leads" ? (
+          <div className="ml-auto flex w-full min-w-0 flex-wrap items-center justify-end gap-3 sm:w-auto">
+            <div className="min-w-0 flex-1 basis-40 sm:w-64 sm:flex-none">{searchInput}</div>
+            {viewMode === "leads" && (
+              <div className="grid w-full min-w-0 grid-cols-2 gap-3 sm:w-auto sm:grid-cols-[10rem_11rem]">
             <select
-              value={onboardingFilter}
+              aria-label="Lead stage or queue"
+              value={leadView ?? ""}
               onChange={(event) => {
-                setOnboardingFilter(event.target.value);
-                setPage(1);
+                const value = event.target.value;
+                router.push(value ? `/admin/clients/leads/${value}` : "/admin/clients/leads");
               }}
-              className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
+              className="h-11 w-full min-w-0 rounded-2xl border border-[var(--color-line)] bg-white px-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
             >
-              <option value="all">All onboarding</option>
-              <option value="lead-only">Lead stages only</option>
-              <option value="new-lead">New Lead</option>
-              <option value="contacted">Contacted</option>
-              <option value="proposal-shared">Proposal Shared</option>
-              <option value="negotiation">Negotiation</option>
-              <option value="non-functional">Non Functional</option>
-              <option value="hold">Hold</option>
+              <option value="">All lead stages</option>
+              <optgroup label="Pipeline stages">
+                {clientLeadStageViews.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              </optgroup>
+              <optgroup label="Lead queues">
+                {clientLeadQueues.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              </optgroup>
             </select>
-          ) : null}
-          {showFollowUpTracking ? (
             <select
+              aria-label="Lead follow-up status"
               value={followUpFilter}
               onChange={(event) => {
                 setFollowUpFilter(event.target.value);
                 setPage(1);
               }}
-              className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
+              className="h-11 w-full min-w-0 rounded-2xl border border-[var(--color-line)] bg-white px-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
             >
               <option value="all">All follow-ups</option>
               {getClientFollowUpOptions(true).map(([value, label]) => (
@@ -1685,118 +1375,31 @@ function CrmClientsList({
                 </option>
               ))}
             </select>
-          ) : null}
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="h-[50px] rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"
-          >
-            Reset Filters
-          </button>
-          <button
-            type="button"
-            onClick={exportCurrentView}
-            disabled={filteredClients.length === 0}
-            className="h-[50px] rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Export Current View
-          </button>
-          <button
-            type="button"
-            onClick={() => void saveCurrentClientsView()}
-            className="h-[50px] rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"
-          >
-            Save Current View
-          </button>
+              </div>
+            )}
+            {viewMode === "leads" && onAddLead && (
+              <button type="button" onClick={onAddLead} className="h-11 shrink-0 whitespace-nowrap rounded-2xl bg-[var(--color-dark)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)]">
+                + Lead
+              </button>
+            )}
+          </div>
         </div>
 
-        {viewMode === "leads" ? (
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              {
-                label: "Unassigned Leads",
-                value: filteredClients.filter((client) => !client.assignedEmployeeId).length,
-              },
-              {
-                label: "Assigned Leads",
-                value: filteredClients.filter((client) => Boolean(client.assignedEmployeeId)).length,
-              },
-              {
-                label: "Overdue Follow-Ups",
-                value: filteredClients.filter(
-                  (client) =>
-                    Boolean(client.nextFollowUpDate) &&
-                    String(client.nextFollowUpDate) < new Date().toISOString().slice(0, 10)
-                ).length,
-              },
-              {
-                label: "Conversion Ready",
-                value: filteredClients.filter(
-                  (client) =>
-                    Boolean(client.assignedEmployeeId) &&
-                    Boolean(client.contactPerson?.trim()) &&
-                    Boolean(client.sector?.trim()) &&
-                    Boolean(client.branch?.trim())
-                ).length,
-              },
-            ].map((metric) => (
-              <article
-                key={metric.label}
-                className="rounded-[1.35rem] border border-[var(--color-line)] bg-[rgba(8,96,108,0.03)] p-4"
-              >
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-accent-strong)]">
-                  {metric.label}
-                </p>
-                <p className="mt-3 text-3xl font-semibold text-[var(--color-ink)]">{metric.value}</p>
-              </article>
-            ))}
-          </div>
-        ) : null}
-
-        {viewMode === "leads" ? (
-          <div className="mt-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">
-              Lead Pipeline
-            </p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-              {clientLeadStatuses.map((stage) => {
-                const count = clients.filter(
-                  (client) => (client.onboardingStatus || "new-lead") === stage
-                ).length;
-
-                return (
-                  <button
-                    key={stage}
-                    type="button"
-                    onClick={() => {
-                      setOnboardingFilter(stage);
-                      setPage(1);
-                    }}
-                    className={`rounded-[1.35rem] border px-4 py-3 text-left transition ${
-                      onboardingFilter === stage
-                        ? "border-[var(--color-dark)] bg-[rgba(8,96,108,0.08)]"
-                        : "border-[var(--color-line)] bg-white hover:border-[var(--color-dark)]"
-                    }`}
-                  >
-                    <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--color-muted)]">
-                      {formatClientStageLabel(stage)}
-                    </span>
-                    <span className="mt-2 block text-2xl font-semibold text-[var(--color-ink)]">
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
 
         <div className="mt-5 rounded-[1.35rem] border border-[var(--color-line)] bg-white">
-          {filteredClients.length === 0 ? (
+          {isLoading ? (
+            <p role="status" className="muted-copy p-5 text-sm">
+              {viewMode === "leads" ? "Loading leads…" : "Loading clients…"}
+            </p>
+          ) : loadFailed ? (
+            <p role="alert" className="muted-copy p-5 text-sm">
+              {viewMode === "leads" ? "Couldn’t load leads. Refresh to try again." : "Couldn’t load clients. Refresh to try again."}
+            </p>
+          ) : filteredClients.length === 0 ? (
             <p className="muted-copy p-5 text-sm">
               {viewMode === "leads"
-                ? "No client leads matched the current filters."
-                : "No clients have been onboarded yet."}
+                ? `No ${statusFilter} leads match the current filters.`
+                : `No ${statusFilter} clients match the current filters.`}
             </p>
           ) : (
             <div className="overflow-x-auto pb-4">
@@ -1804,7 +1407,6 @@ function CrmClientsList({
                 <thead>
                   <tr className="sticky top-0 z-10 bg-[#f3f8f9] text-left shadow-[0_1px_0_var(--color-line)]">
                     {[
-                      ...(viewMode === "leads" && isSuperAdmin ? ["Select"] : []),
                       "Client",
                       "Contact",
                       "Owner",
@@ -1818,25 +1420,10 @@ function CrmClientsList({
                       <th
                         key={heading}
                         className={`whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)] ${
-                          heading === "Select"
-                            ? "sticky left-0 z-30 w-12 bg-[#f3f8f9] shadow-[1px_0_0_var(--color-line)]"
-                            : heading === "Client"
-                              ? `sticky ${viewMode === "leads" && isSuperAdmin ? "left-12" : "left-0"} z-20 bg-[#f3f8f9] shadow-[1px_0_0_var(--color-line)]`
-                              : ""
+                          heading === "Client" ? "sticky left-0 z-20 bg-[#f3f8f9] shadow-[1px_0_0_var(--color-line)]" : ""
                         }`}
                       >
-                        {heading === "Select" ? (
-                          <input
-                            type="checkbox"
-                            checked={allVisibleLeadsSelected}
-                            onChange={(event) =>
-                              setSelectedLeadIds(event.target.checked ? allVisibleLeadIds : [])
-                            }
-                            aria-label="Select all visible leads"
-                          />
-                        ) : (
-                          heading
-                        )}
+                        {heading}
                       </th>
                     ))}
                   </tr>
@@ -1854,23 +1441,7 @@ function CrmClientsList({
                           : "align-top border-b border-[var(--color-line)]"
                       }
                     >
-                      {viewMode === "leads" && isSuperAdmin ? (
-                        <td className="sticky left-0 z-20 bg-white px-4 py-4 align-top shadow-[1px_0_0_var(--color-line)]">
-                          <input
-                            type="checkbox"
-                            checked={selectedLeadIds.includes(client.id)}
-                            onChange={(event) =>
-                              setSelectedLeadIds((current) =>
-                                event.target.checked
-                                  ? [...new Set([...current, client.id])]
-                                  : current.filter((id) => id !== client.id)
-                              )
-                            }
-                            aria-label={`Select ${client.companyName}`}
-                          />
-                        </td>
-                      ) : null}
-                      <td className={`sticky ${viewMode === "leads" && isSuperAdmin ? "left-12" : "left-0"} z-10 bg-white px-4 py-4 shadow-[1px_0_0_var(--color-line)]`}>
+                      <td className="sticky left-0 z-10 bg-white px-4 py-4 shadow-[1px_0_0_var(--color-line)]">
                         <Link
                           href={`/admin/clients/${client.id}`}
                           className="font-semibold text-[var(--color-ink)] transition hover:text-[var(--color-dark)]"
@@ -2050,7 +1621,7 @@ function CrmClientsList({
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <p className="muted-copy text-sm">
               Showing {(activePage - 1) * pageSize + 1}-{Math.min(activePage * pageSize, filteredClients.length)} of{" "}
-              {filteredClients.length} clients
+              {filteredClients.length} {viewMode === "leads" ? "leads" : "clients"}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2 text-sm text-[var(--color-muted)]">
@@ -2063,7 +1634,7 @@ function CrmClientsList({
                   }}
                   className="rounded-xl border border-[var(--color-line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
                 >
-                  {[8, 15, 25, 50].map((size) => (
+                  {ROWS_PER_PAGE_OPTIONS.map((size) => (
                     <option key={size} value={size}>
                       {size}
                     </option>
@@ -2186,295 +1757,7 @@ function CrmClientsList({
         />
       ) : null}
 
-      {showAssignPopup ? (
-        <div className="fixed inset-0 z-[135] flex items-center justify-center bg-slate-950/55 p-4">
-          <div className="w-full max-w-xl rounded-[1.8rem] border border-[var(--color-line)] bg-white p-6 shadow-[0_24px_60px_rgba(15,23,42,0.2)]">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="eyebrow">Assign Leads</p>
-                <h3 className="mt-3 text-2xl font-semibold text-[var(--color-ink)]">
-                  Assign selected leads
-                </h3>
-                <p className="muted-copy mt-2 text-sm">
-                  Choose the employee who should own follow-up on the selected lead records.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAssignPopup(false);
-                  setBulkAssignedEmployeeId("");
-                }}
-                className="rounded-full border border-[var(--color-line)] px-3 py-2 text-sm font-semibold text-[var(--color-ink)]"
-              >
-                Close
-              </button>
-            </div>
-
-            <label className="mt-6 block">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">
-                Assign To
-              </span>
-              <select
-                className="mt-2 w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
-                value={bulkAssignedEmployeeId}
-                onChange={(event) => setBulkAssignedEmployeeId(event.target.value)}
-              >
-                <option value="">Select employee</option>
-                {employeeOptions.map((employee) => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.fullName} - {employee.role}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => void submitBulkAssignment("assign")}
-                disabled={!bulkAssignedEmployeeId || isBulkUpdating}
-                className="rounded-2xl bg-[var(--color-dark)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)] disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                {isBulkUpdating ? "Saving..." : "Assign Leads"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAssignPopup(false);
-                  setBulkAssignedEmployeeId("");
-                }}
-                className="rounded-2xl border border-[var(--color-line)] px-5 py-3 text-sm font-semibold text-[var(--color-ink)]"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {showBulkFollowUpPopup ? (
-        <div className="fixed inset-0 z-[136] flex items-center justify-center bg-slate-950/55 p-4">
-          <div className="w-full max-w-2xl rounded-[1.8rem] border border-[var(--color-line)] bg-white p-6 shadow-[0_24px_60px_rgba(15,23,42,0.2)]">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="eyebrow">Lead Follow-Up</p>
-                <h3 className="mt-3 text-2xl font-semibold text-[var(--color-ink)]">
-                  Update selected lead follow-up
-                </h3>
-                <p className="muted-copy mt-2 text-sm">
-                  Apply the same follow-up stage, dates, and remarks to the selected leads.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowBulkFollowUpPopup(false)}
-                className="rounded-full border border-[var(--color-line)] px-3 py-2 text-sm font-semibold text-[var(--color-ink)]"
-              >
-                Close
-              </button>
-            </div>
-
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">
-                  Follow-Up Status
-                </span>
-                <select
-                  className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
-                  value={bulkFollowUpStatus}
-                  onChange={(event) =>
-                    setBulkFollowUpStatus(event.target.value as ClientFollowUpStatus)
-                  }
-                >
-                  {getClientFollowUpOptions(true).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">
-                  Next Follow-Up Date
-                </span>
-                <input
-                  type="date"
-                  className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
-                  value={bulkFollowUpNextDate}
-                  onChange={(event) => setBulkFollowUpNextDate(event.target.value)}
-                />
-              </label>
-              <label className="block">
-                <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">
-                  Last Follow-Up Date
-                </span>
-                <input
-                  type="date"
-                  className="w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
-                  value={bulkFollowUpLastDate}
-                  onChange={(event) => setBulkFollowUpLastDate(event.target.value)}
-                />
-              </label>
-              <div className="rounded-2xl border border-[var(--color-line)] bg-[rgba(8,96,108,0.03)] px-4 py-3 text-sm text-[var(--color-muted)]">
-                {selectedLeadIds.length} lead(s) selected
-              </div>
-              <label className="block sm:col-span-2">
-                <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]">
-                  Remarks
-                </span>
-                <textarea
-                  className="min-h-[120px] w-full rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
-                  placeholder="Add follow-up remarks for the selected leads"
-                  value={bulkFollowUpNotes}
-                  onChange={(event) => setBulkFollowUpNotes(event.target.value)}
-                />
-              </label>
-            </div>
-
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => void submitBulkFollowUp()}
-                disabled={isSavingBulkLeadFollowUp}
-                className="rounded-2xl bg-[var(--color-dark)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)] disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                {isSavingBulkLeadFollowUp ? "Saving..." : "Save Follow-Up"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowBulkFollowUpPopup(false)}
-                className="rounded-2xl border border-[var(--color-line)] px-5 py-3 text-sm font-semibold text-[var(--color-ink)]"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </>
-  );
-}
-
-function CrmClientTransferRequests({
-  requests,
-  isAdmin,
-  adminNote,
-  setAdminNote,
-  onApprove,
-  onReject,
-}: {
-  requests: ClientTransferRequestRecord[];
-  isAdmin: boolean;
-  adminNote: string;
-  setAdminNote: (value: string) => void;
-  onApprove: (id: string, note: string) => void;
-  onReject: (id: string, note: string) => void;
-}) {
-  return (
-    <section className="accent-card p-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="eyebrow">Client Transfer Requests</p>
-          <h3 className="mt-4 text-2xl font-semibold text-[var(--color-ink)]">
-            Reassignment requests with approval control
-          </h3>
-        </div>
-        <span className="rounded-full bg-[rgba(8,96,108,0.08)] px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-dark)]">
-          {requests.length} requests
-        </span>
-      </div>
-
-      <div className="mt-5 overflow-hidden rounded-[1.35rem] border border-[var(--color-line)] bg-white">
-        {requests.length === 0 ? (
-          <p className="muted-copy p-5 text-sm">No client transfer requests yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full border-collapse">
-              <thead>
-                <tr className="bg-[rgba(8,96,108,0.05)] text-left">
-                  {["Client", "Requested By", "Transfer To", "Reason", "Status", "Actions"].map((heading) => (
-                    <th
-                      key={heading}
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-muted)]"
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {requests.map((request, index) => (
-                  <tr
-                    key={request.id}
-                    className={
-                      index === requests.length - 1
-                        ? "align-top"
-                        : "align-top border-b border-[var(--color-line)]"
-                    }
-                  >
-                    <td className="px-4 py-4 text-sm font-semibold text-[var(--color-ink)]">
-                      {request.clientName}
-                    </td>
-                    <td className="px-4 py-4 text-sm text-[var(--color-muted)]">
-                      {request.requestedByEmployeeName}
-                    </td>
-                    <td className="px-4 py-4 text-sm text-[var(--color-muted)]">
-                      {request.requestedToEmployeeName}
-                    </td>
-                    <td className="px-4 py-4 text-sm text-[var(--color-muted)]">
-                      {request.reason || "No reason added"}
-                    </td>
-                    <td className="px-4 py-4 text-sm text-[var(--color-muted)]">
-                      <span className="rounded-full bg-[rgba(241,166,75,0.12)] px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--color-accent-strong)]">
-                        {request.status}
-                      </span>
-                      {request.adminNote ? (
-                        <p className="mt-2 max-w-[260px] text-xs">{request.adminNote}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-4">
-                      {isAdmin && request.status === "pending" ? (
-                        <div className="flex min-w-[260px] flex-col gap-3">
-                          <textarea
-                            value={adminNote}
-                            onChange={(event) => setAdminNote(event.target.value)}
-                            placeholder="Add approval note"
-                            className="min-h-[88px] rounded-2xl border border-[var(--color-line)] bg-white px-4 py-3 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)]"
-                          />
-                          <div className="flex flex-wrap gap-3">
-                            <button
-                              type="button"
-                              onClick={() => onApprove(request.id, adminNote)}
-                              className="rounded-xl bg-[var(--color-dark)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)]"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onReject(request.id, adminNote)}
-                              className="rounded-xl border border-[rgba(190,72,26,0.18)] px-4 py-2 text-sm font-semibold text-[var(--color-accent-strong)] transition hover:border-[var(--color-accent-strong)]"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-sm text-[var(--color-muted)]">
-                          {request.reviewedAt
-                            ? `Reviewed ${new Date(request.reviewedAt).toLocaleDateString("en-IN")}`
-                            : "Waiting for Super Admin"}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </section>
   );
 }
 
@@ -3425,8 +2708,10 @@ export function AdminEmployeesPanel({
 
 export function AdminClientsPanel({
   viewMode = "all",
+  leadView,
 }: {
   viewMode?: ClientPanelViewMode;
+  leadView?: ClientLeadView;
 }) {
   const router = useRouter();
   const {
@@ -3434,6 +2719,7 @@ export function AdminClientsPanel({
     employees,
     clients,
     isLoading,
+    loadFailed,
     message,
     error,
     setMessage,
@@ -3460,7 +2746,6 @@ export function AdminClientsPanel({
       ? "super-admin"
       : window.localStorage.getItem("werklyAuthRole") ?? "super-admin"
   );
-  const [transferRequests, setTransferRequests] = useState<ClientTransferRequestRecord[]>([]);
   const [selectedTransferClient, setSelectedTransferClient] = useState<ClientRecord | null>(null);
   const [selectedFollowUpClient, setSelectedFollowUpClient] = useState<ClientRecord | null>(null);
   const [leadOnboardingClient, setLeadOnboardingClient] = useState<ClientRecord | null>(null);
@@ -3482,14 +2767,12 @@ export function AdminClientsPanel({
   const [followUpNextDate, setFollowUpNextDate] = useState("");
   const [followUpLastDate, setFollowUpLastDate] = useState("");
   const [followUpNotes, setFollowUpNotes] = useState("");
-  const [adminTransferNote, setAdminTransferNote] = useState("");
   const [clientForm, setClientForm] = useState<ClientFormState>(emptyClientForm);
   const [isCreateClientOpen, setIsCreateClientOpen] = useState(viewMode === "new");
   const [isSavingClient, setIsSavingClient] = useState(false);
   const [isImportingLeads, setIsImportingLeads] = useState(false);
   const [isSavingTransferRequest, setIsSavingTransferRequest] = useState(false);
   const [isSavingClientFollowUp, setIsSavingClientFollowUp] = useState(false);
-  const [isReviewingTransferRequest, setIsReviewingTransferRequest] = useState(false);
   const isSuperAdmin = authType === "admin" || authRole === "super-admin";
   const { roleAccess } = useCrmAccessControl(
     token,
@@ -3604,37 +2887,6 @@ export function AdminClientsPanel({
     () => employees.filter((employee) => employee.status === "active"),
     [employees]
   );
-
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-
-    fetch("/api/admin/client-transfer-requests", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
-      .then(async (response) => {
-        const result = (await response.json()) as {
-          requests?: ClientTransferRequestRecord[];
-          message?: string;
-        };
-        if (!response.ok) {
-          throw new Error(result.message || "Unable to load client transfer requests.");
-        }
-        setTransferRequests(result.requests ?? []);
-      })
-      .catch((loadError) => {
-        setError(
-          formatErrorMessage(
-            loadError instanceof Error
-              ? loadError.message
-              : "Unable to load client transfer requests."
-          )
-        );
-      });
-  }, [setError, token]);
 
   function updateClientField(field: keyof ClientFormState, value: string) {
     setClientForm((current) => ({ ...current, [field]: value }));
@@ -4136,156 +3388,6 @@ export function AdminClientsPanel({
     }
   }
 
-  async function handleBulkLeadAssignment(
-    clientIds: string[],
-    action: "assign" | "unassign",
-    assignedEmployeeId?: string
-  ) {
-    if (!token || !isSuperAdmin) {
-      setError("Only Super Admin can update lead assignment.");
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `${action === "assign" ? "Assign" : "Unassign"} ${clientIds.length} selected lead${
-        clientIds.length === 1 ? "" : "s"
-      }?`
-    );
-    if (!confirmed) {
-      return;
-    }
-
-    setError("");
-    setMessage("");
-
-    try {
-      const response = await fetch("/api/admin/clients/bulk-assignment", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          clientIds,
-          action,
-          assignedEmployeeId: action === "assign" ? assignedEmployeeId : undefined,
-        }),
-      });
-
-      const result = (await response.json()) as {
-        message?: string;
-        updatedCount?: number;
-      };
-
-      if (!response.ok) {
-        throw new Error(result.message || "Unable to update lead assignment.");
-      }
-
-      await refreshCrm(token);
-      setMessage(
-        action === "assign"
-          ? `${result.updatedCount ?? clientIds.length} leads assigned successfully.`
-          : `${result.updatedCount ?? clientIds.length} leads unassigned successfully.`
-      );
-    } catch (assignmentError) {
-      setError(
-        formatErrorMessage(
-          assignmentError instanceof Error
-            ? assignmentError.message
-            : "Unable to update lead assignment."
-        )
-      );
-      throw assignmentError;
-    }
-  }
-
-  async function handleBulkLeadFollowUp(
-    clientIds: string[],
-    payload: {
-      followUpStatus: ClientFollowUpStatus;
-      nextFollowUpDate?: string;
-      lastFollowUpDate?: string;
-      followUpNotes?: string;
-    }
-  ) {
-    if (!token || !isSuperAdmin) {
-      setError("Only Super Admin can update lead follow-up in bulk.");
-      return;
-    }
-
-    if (!payload.followUpStatus) {
-      setError("Please select a follow-up status.");
-      return;
-    }
-
-    if (clientIds.length === 0) {
-      setError("Please select at least one lead.");
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `Update follow-up details for ${clientIds.length} selected lead${
-        clientIds.length === 1 ? "" : "s"
-      }?`
-    );
-    if (!confirmed) {
-      return;
-    }
-
-    setError("");
-    setMessage("");
-
-    try {
-      const response = await fetch("/api/admin/clients/bulk-follow-up", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          clientIds,
-          ...payload,
-        }),
-      });
-
-      const result = (await response.json()) as { message?: string; updatedCount?: number };
-      if (!response.ok) {
-        throw new Error(result.message || "Unable to update lead follow-up.");
-      }
-
-      await refreshCrm(token);
-      setMessage(`${result.updatedCount || clientIds.length} lead follow-up record(s) updated.`);
-    } catch (followUpError) {
-      setError(
-        formatErrorMessage(
-          followUpError instanceof Error
-            ? followUpError.message
-            : "Unable to update lead follow-up."
-        )
-      );
-    }
-  }
-
-  async function refreshTransferRequests() {
-    if (!token) {
-      return;
-    }
-
-    const response = await fetch("/api/admin/client-transfer-requests", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    const result = (await response.json()) as {
-      requests?: ClientTransferRequestRecord[];
-      message?: string;
-    };
-    if (!response.ok) {
-      throw new Error(result.message || "Unable to refresh client transfer requests.");
-    }
-    setTransferRequests(result.requests ?? []);
-  }
-
   async function submitTransferRequest() {
     if (!token || !selectedTransferClient) {
       return;
@@ -4355,9 +3457,6 @@ export function AdminClientsPanel({
       }
 
       await refreshCrm(token);
-      if (!isSuperAdmin) {
-        await refreshTransferRequests();
-      }
       setSelectedTransferClient(null);
       setTransferToEmployeeId("");
       setTransferType("ownership-transfer");
@@ -4464,76 +3563,10 @@ export function AdminClientsPanel({
     }
   }
 
-  async function reviewTransferRequest(id: string, status: "approved" | "rejected", note: string) {
-    if (!token) {
-      return;
-    }
-
-    setIsReviewingTransferRequest(true);
-    setError("");
-    setMessage("");
-
-    try {
-      const response = await fetch(`/api/admin/client-transfer-requests/${id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          status,
-          adminNote: note,
-        }),
-      });
-      const result = (await response.json()) as { message?: string };
-      if (!response.ok) {
-        throw new Error(result.message || "Unable to review client transfer request.");
-      }
-
-      await Promise.all([refreshCrm(token), refreshTransferRequests()]);
-      setAdminTransferNote("");
-      setMessage(
-        status === "approved"
-          ? "Client transfer approved and ownership updated."
-          : "Client transfer request rejected."
-      );
-    } catch (reviewError) {
-      setError(
-        formatErrorMessage(
-          reviewError instanceof Error
-            ? reviewError.message
-            : "Unable to review client transfer request."
-        )
-      );
-    } finally {
-      setIsReviewingTransferRequest(false);
-    }
-  }
 
   return (
     <section className="space-y-6">
-      {canOnboardClients && viewMode !== "new" ? (
-        <>
-          <CrmFeedback message={message} error={error} />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                setClientForm({
-                  ...emptyClientForm,
-                  onboardingStatus: viewMode === "leads" ? "new-lead" : "onboarded",
-                });
-                setError("");
-                setMessage("");
-                setIsCreateClientOpen(true);
-              }}
-              className="rounded-2xl bg-[var(--color-dark)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[var(--color-accent-strong)]"
-            >
-              {viewMode === "leads" ? "Add New Lead" : "Add New Client"}
-            </button>
-          </div>
-        </>
-      ) : null}
+      {canOnboardClients && viewMode !== "new" ? <CrmFeedback message={message} error={error} /> : null}
 
       {canOnboardClients && (viewMode === "new" || isCreateClientOpen) ? (
       <div className={viewMode === "new" ? "" : "fixed inset-0 z-[130] flex items-start justify-center overflow-y-auto bg-slate-950/55 p-3 sm:p-4"}>
@@ -4920,6 +3953,14 @@ export function AdminClientsPanel({
       {viewMode !== "new" ? (
         <div id="existing-clients" className="scroll-mt-28">
           <CrmClientsList
+            isLoading={isLoading}
+            loadFailed={loadFailed}
+            onAddLead={viewMode === "leads" && canOnboardClients ? () => {
+              setClientForm({ ...emptyClientForm, onboardingStatus: "new-lead" });
+              setError("");
+              setMessage("");
+              setIsCreateClientOpen(true);
+            } : undefined}
             clients={
               viewMode === "leads"
                 ? visibleClients.filter((client) =>
@@ -4933,6 +3974,7 @@ export function AdminClientsPanel({
                   )
             }
             viewMode={viewMode === "leads" ? "leads" : "existing"}
+            leadView={leadView}
             canManageActions
             canDelete={isSuperAdmin}
             onTransfer={(client) => {
@@ -4967,14 +4009,6 @@ export function AdminClientsPanel({
             onDelete={(client) => {
               void handleDeleteClient(client);
             }}
-            isSuperAdmin={isSuperAdmin}
-            employeeOptions={employeeOptions}
-            onBulkAssignment={
-              viewMode === "leads" && isSuperAdmin ? handleBulkLeadAssignment : undefined
-            }
-            onBulkFollowUp={
-              viewMode === "leads" && isSuperAdmin ? handleBulkLeadFollowUp : undefined
-            }
             onProposalSent={async () => {
               await refreshCrm(token);
             }}
@@ -5652,17 +4686,6 @@ export function AdminClientsPanel({
             </div>
           </div>
         </div>
-      ) : null}
-
-      {viewMode !== "new" && isSuperAdmin ? (
-        <CrmClientTransferRequests
-          requests={transferRequests}
-          isAdmin={isSuperAdmin && !isReviewingTransferRequest ? true : isSuperAdmin}
-          adminNote={adminTransferNote}
-          setAdminNote={setAdminTransferNote}
-          onApprove={(id, note) => void reviewTransferRequest(id, "approved", note)}
-          onReject={(id, note) => void reviewTransferRequest(id, "rejected", note)}
-        />
       ) : null}
     </section>
   );
