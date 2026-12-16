@@ -1992,19 +1992,19 @@ export function AdminCandidatesPanel({
                         <td className="px-4 py-4 text-sm text-[var(--color-muted)]">
                           {(application.resumeAvailable || application.resumeFileData) &&
                           application.resumeFileName ? (
-                            <div className="flex flex-col gap-2">
+                            <div className="flex flex-col items-start gap-1">
                               <button
                                 type="button"
                                 onClick={() => void viewApplicationResume(application)}
                                 aria-label={`View resume for ${application.candidateName}`}
-                                className="whitespace-nowrap text-left font-semibold text-[var(--color-accent-strong)] transition hover:text-[var(--color-dark)]"
+                                className="whitespace-nowrap p-0 text-left text-xs font-semibold leading-5 text-[var(--color-accent-strong)] transition hover:text-[var(--color-dark)]"
                               >
                                 View
                               </button>
                               <button
                                 type="button"
                                 onClick={() => void downloadApplicationResume(application)}
-                                className="text-xs font-medium text-[var(--color-muted)] transition hover:text-[var(--color-ink)]"
+                                className="whitespace-nowrap p-0 text-left text-xs font-medium leading-5 text-[var(--color-muted)] transition hover:text-[var(--color-ink)]"
                               >
                                 Download
                               </button>
