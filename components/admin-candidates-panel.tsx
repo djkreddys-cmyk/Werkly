@@ -1756,15 +1756,20 @@ export function AdminCandidatesPanel({
                 <CandidateSalaryFilter filter={fieldFilter} onChange={setFieldFilter} />
               )}
               <details className="border-t border-[var(--color-line)] py-3">
-                <summary className="cursor-pointer text-sm font-semibold">Notice period and language</summary>
+                <summary className="cursor-pointer text-sm font-semibold">Notice Period</summary>
                 <div className="mt-3 grid min-w-0 gap-2 [&>input]:w-full [&>select]:w-full">
             <input
               aria-label="Notice period"
               value={noticeFilter}
               onChange={(event) => setNoticeFilter(event.target.value)}
-              placeholder="Notice period"
+              placeholder="e.g. 30 days or immediate"
               className="rounded-2xl border border-[var(--color-line)] px-4 py-3 text-sm outline-none transition focus:border-[var(--color-dark)]"
             />
+                </div>
+              </details>
+              <details className="border-t border-[var(--color-line)] py-3">
+                <summary className="cursor-pointer text-sm font-semibold">Language</summary>
+                <div className="mt-3 grid min-w-0 [&>input]:w-full">
             <input
               aria-label="Language"
               value={languageFilter}
@@ -1835,7 +1840,7 @@ export function AdminCandidatesPanel({
             </select>
                 </div>
               </details>
-            <CandidateFieldFilter options={applicantFieldOptions} filter={fieldFilter} onChange={setFieldFilter} />
+            <CandidateFieldFilter options={applicantFieldOptions.filter(([key]) => key !== "noticePeriod")} filter={fieldFilter} onChange={setFieldFilter} />
             <details className="mt-3 border-t border-[var(--color-line)] pt-4">
               <summary className="cursor-pointer rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm font-semibold">Save or load filters</summary>
               <div className="mt-3 grid gap-3 text-sm">
