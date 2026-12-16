@@ -70,6 +70,20 @@ export function readCandidateFieldFilter(value: unknown): CandidateFieldFilterVa
   };
 }
 
+function matchesExperienceYears(value: unknown, filter: string) {
+  const query = filter.match(/^(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?|y)?$/);
+  if (!query || (typeof value !== "string" && typeof value !== "number")) return false;
+
+  const experience = String(value).trim().toLowerCase().match(
+    /^(?:(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?|y)(?![a-z])\s*(?:(?:,|and)\s*)?(?:(\d+(?:\.\d+)?)\s*(?:months?|mos?|m)(?![a-z]))?\s*\+?|(\d+(?:\.\d+)?)\s*\+?|(\d+(?:\.\d+)?)\s*(?:months?|mos?|m))$/,
+  );
+  if (!experience) return false;
+  const years = Number(experience[1] ?? experience[3] ?? 0)
+    + Number(experience[2] ?? experience[4] ?? 0) / 12;
+  const requestedYears = Number(query[1]);
+  return Number.isInteger(requestedYears) ? Math.floor(years) === requestedYears : years === requestedYears;
+}
+
 export function matchesCandidateField(
   record: object,
   filter: CandidateFieldFilterValue,
@@ -79,6 +93,7 @@ export function matchesCandidateField(
     const needle = (filter.fields?.[key] ?? (filter.field === key ? filter.value : "")).trim().toLowerCase();
     if (!needle) return true;
     const value = (record as Record<string, unknown>)[key];
+    if (key === "experience" || key === "yearsExperience") return matchesExperienceYears(value, needle);
     return typeof value === "string" && value.toLowerCase().includes(needle);
   });
 }
@@ -95,7 +110,7 @@ export function CandidateFieldFilter({ options, filter, onChange }: {
         <summary className="cursor-pointer text-sm font-semibold">
           <span>{label}{value.trim() && <span className="ml-2 text-[var(--color-dark)]" aria-label="Active filter">•</span>}</span>
         </summary>
-        <input aria-label={label} placeholder={`Enter ${label.toLowerCase()}`} value={value}
+        <input aria-label={label} placeholder={key === "experience" || key === "yearsExperience" ? "e.g. 7" : `Enter ${label.toLowerCase()}`} value={value}
           onChange={(event) => onChange({ ...filter, fields: { ...filter.fields, [key]: event.target.value } })}
           className="mt-3 w-full min-w-0 rounded border border-[var(--color-line)] px-3 py-2 text-sm font-normal" />
       </details>
