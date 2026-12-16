@@ -6,8 +6,7 @@ export type CandidateFieldFilterValue = { field: string; value: string; fields?:
 export const emptyCandidateFieldFilter: CandidateFieldFilterValue = { field: "", value: "" };
 export type CandidateFieldOption = readonly [key: string, label: string];
 
-const contactFields = [
-  ["candidateName", "Candidate name"], ["candidateEmail", "Email"], ["candidatePhone", "Phone"],
+const languageAndGenderFields = [
   ["gender", "Gender"], ["motherTongue", "Mother tongue"], ["otherLanguages", "Other languages"],
 ] as const;
 
@@ -48,13 +47,13 @@ export function CandidateSalaryFilter({ filter, onChange }: {
     </details>
   );
 }
-export const enquiryFieldOptions = [...contactFields, ...profileFields, ...compensationFields, ["createdAt", "Submission date"]] as const;
+export const enquiryFieldOptions = [...languageAndGenderFields, ...profileFields, ...compensationFields, ["createdAt", "Submission date"]] as const;
 export const applicantFieldOptions = [
-  ...contactFields, ...profileFields, ["jobLocation", "Job location"],
+  ...languageAndGenderFields, ...profileFields, ["jobLocation", "Job location"],
   ["sector", "Job sector"], ["noticePeriod", "Notice period"],
 ] as const;
 export const resumeFieldOptions = [
-  ...contactFields, ["targetRole", "Target role"], ["location", "Location"],
+  ...languageAndGenderFields, ["targetRole", "Target role"], ["location", "Location"],
   ["yearsExperience", "Years of experience"], ["skills", "Skills"], ["createdAt", "Submission date"],
 ] as const;
 

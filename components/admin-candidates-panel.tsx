@@ -290,6 +290,9 @@ function scoreCandidateForJob(application: JobApplication, job: JobSummary) {
   };
 }
 
+const candidateTableClassName =
+  "w-full min-w-[1160px] table-fixed border-collapse [&_td]:px-2.5 [&_th]:px-2.5 [&_tbody_tr]:h-16";
+
 export function AdminCandidatesPanel({
   websiteOnly = false,
   view = "applicants",
@@ -1571,8 +1574,18 @@ export function AdminCandidatesPanel({
           <p className="muted-copy mt-6 text-sm">No candidates match the selected score threshold.</p>
         ) : (
           <div className="mt-6 overflow-hidden rounded-[1.6rem] border border-[var(--color-line)] bg-white">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1180px] border-collapse">
+            <div className="overflow-x-auto" role="region" aria-label="Matching candidates results table" tabIndex={0}>
+              <table className={candidateTableClassName}>
+                <colgroup>
+                  <col className="w-[7%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[24%]" />
+                  <col className="w-[7%]" />
+                </colgroup>
                 <thead>
                   <tr className="bg-[rgba(8,96,108,0.05)] text-left">
                     {["Score", "Candidate", "Role", "Location", "Experience", "Salary", "Match Reasons", "Resume"].map((heading) => (
@@ -1591,8 +1604,8 @@ export function AdminCandidatesPanel({
                       key={`${application.id}-${selectedMatchJob.id}`}
                       className={
                         index === matchedCandidates.length - 1
-                          ? "align-middle"
-                          : "align-middle border-b border-[var(--color-line)]"
+                          ? "align-top"
+                          : "align-top border-b border-[var(--color-line)]"
                       }
                     >
                       <td className="px-4 py-4">
@@ -1673,7 +1686,7 @@ export function AdminCandidatesPanel({
           <aside aria-label="Candidate search filters" className="candidate-filter-sidebar min-w-0 rounded-xl border border-[var(--color-line)] bg-white p-3 lg:min-h-0 lg:overflow-y-auto lg:[contain:size]">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="font-semibold">Filters</h3>
-              <button type="button" onClick={resetAdvancedFilters} className="text-sm font-semibold underline">Clear all</button>
+              <button type="button" onClick={resetAdvancedFilters} className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm font-semibold hover:bg-slate-50">Clear</button>
             </div>
             {sourceFilter && (
               <details className="border-t border-[var(--color-line)] py-3">
@@ -1870,7 +1883,7 @@ export function AdminCandidatesPanel({
         ) : (
           <div className="overflow-hidden rounded-[1.6rem] border border-[var(--color-line)] bg-white">
             <div className="overflow-x-auto" role="region" aria-label="Candidate results table" tabIndex={0}>
-              <table className="w-full min-w-[1160px] table-fixed border-collapse [&_td]:px-2.5 [&_th]:px-2.5">
+              <table className={candidateTableClassName}>
                 <colgroup>
                   <col className="w-[13%]" />
                   <col className="w-[15%]" />
@@ -2009,8 +2022,8 @@ export function AdminCandidatesPanel({
                           timeStyle: "short",
                         })}
                       </td>
-                      <td className="relative px-2.5 py-3 align-middle text-right">
-                        <div className="flex flex-wrap items-center justify-end gap-1">
+                      <td className="relative px-4 py-4">
+                        <div className="flex flex-wrap items-center gap-1">
                           <a
                             href={`/admin/candidates/${application.id}`}
                             className="shrink-0 rounded-xl border border-[var(--color-line)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]"

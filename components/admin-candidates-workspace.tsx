@@ -215,17 +215,19 @@ export function AdminCandidatesWorkspace({
   return (
     <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)]">
       <aside aria-label="Candidate search filters" className="candidate-filter-sidebar grid min-w-0 self-start rounded-xl border border-[var(--color-line)] bg-white p-4">
-        <h2 className="font-semibold">Filters</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-semibold">Filters</h2>
+          <button type="button" className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-sm font-semibold hover:bg-slate-50" onClick={() => {
+            setFieldFilter(emptyCandidateFieldFilter);
+            setSavedMessage("");
+          }}>Clear</button>
+        </div>
         <details className="mt-3 border-t border-[var(--color-line)] py-3">
           <summary className="cursor-pointer text-sm font-semibold">Source</summary>
           <div className="mt-3">{sourceFilter}</div>
         </details>
         {isEnquiry && <CandidateSalaryFilter filter={fieldFilter} onChange={setFieldFilter} />}
         <CandidateFieldFilter options={isResume ? resumeFieldOptions : enquiryFieldOptions.filter(([key]) => key !== "currentCtc" && key !== "expectedCtc")} filter={fieldFilter} onChange={setFieldFilter} />
-        <button type="button" className="my-2 justify-self-start text-sm underline" onClick={() => {
-          setFieldFilter(emptyCandidateFieldFilter);
-          setSavedMessage("");
-        }}>Clear field filters</button>
         <details className="mt-3 border-t border-[var(--color-line)] pt-4">
           <summary className="cursor-pointer rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm font-semibold">Save or load filters</summary>
           <div className="mt-2 grid gap-2 text-left text-sm">
