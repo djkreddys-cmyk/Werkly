@@ -85,6 +85,7 @@ const moduleSections: Array<{
     items: [
       { href: "/admin/finance", label: "Core Finance" },
       { href: "/admin/finance/invoices", label: "Invoices" },
+      { href: "/admin/finance/register", label: "Register" },
       { href: "/admin/finance/invoices/paid", label: "Paid Invoices" },
     ],
   },

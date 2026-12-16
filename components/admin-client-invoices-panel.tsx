@@ -34,7 +34,7 @@ const fieldClassName =
 
 const compactFieldClassName =
   "h-10 w-full rounded-xl border border-[var(--color-border)] bg-white px-3 text-xs text-[var(--color-ink)] outline-none transition focus:border-[var(--color-dark)] focus:ring-4 focus:ring-[rgba(10,118,132,0.12)]";
-const compactSelectClassName = `${compactFieldClassName} appearance-none pr-9`;
+const compactSelectClassName = `${compactFieldClassName} pr-7`;
 const compactPrimaryButtonClassName =
   "h-10 rounded-full bg-[var(--color-dark)] px-4 text-sm font-semibold text-white shadow-[0_10px_22px_rgba(8,96,108,0.16)] transition hover:bg-[var(--color-accent-strong)] disabled:cursor-not-allowed disabled:opacity-50";
 const compactSecondaryButtonClassName =
@@ -218,9 +218,13 @@ function getDefaultBankAccount(financeBankAccounts?: FinanceBankAccountRecord[])
 
 export function AdminClientInvoicesPanel({
   invoiceToLoad,
+  invoiceHistory,
+  isInvoiceHistoryLoading = false,
   onFinanceInvoiceChange,
 }: {
   invoiceToLoad?: FinanceInvoiceRecord | null;
+  invoiceHistory?: FinanceInvoiceRecord[];
+  isInvoiceHistoryLoading?: boolean;
   onFinanceInvoiceChange?: () => void;
 }) {
   const [token, setToken] = useState("");
@@ -240,6 +244,7 @@ export function AdminClientInvoicesPanel({
   const [notes, setNotes] = useState(defaultInvoiceNotes);
   const [lines, setLines] = useState<InvoiceLine[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [clientLoadState, setClientLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [crmLoadError, setCrmLoadError] = useState("");
   const [financeLoadState, setFinanceLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [reloadVersion, setReloadVersion] = useState(0);
@@ -314,6 +319,7 @@ export function AdminClientInvoicesPanel({
     }
 
     setIsLoading(true);
+    setClientLoadState("loading");
     setCrmLoadError("");
     const controller = new AbortController();
     const load = async <T,>(key: string): Promise<T[]> => {
@@ -327,13 +333,24 @@ export function AdminClientInvoicesPanel({
       if (!Array.isArray(result?.[key])) throw new Error("Unexpected response");
       return result[key] as T[];
     };
+    const clientsRequest = load<ClientRecord>("clients").then(
+      (records) => {
+        if (!controller.signal.aborted) {
+          setClients(records);
+          setClientLoadState("ready");
+        }
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setClientLoadState("failed");
+        throw error;
+      }
+    );
     void Promise.allSettled([
-      load<ClientRecord>("clients"),
+      clientsRequest,
       load<JobApplication>("applications"),
       load<JobSummary>("jobs"),
     ]).then(([clientsResult, applicationsResult, jobsResult]) => {
       if (controller.signal.aborted) return;
-      if (clientsResult.status === "fulfilled") setClients(clientsResult.value);
       if (applicationsResult.status === "fulfilled") setApplications(applicationsResult.value);
       if (jobsResult.status === "fulfilled") setJobs(jobsResult.value);
       const failed = [
@@ -770,23 +787,10 @@ export function AdminClientInvoicesPanel({
   }
 
   return (
-    <div className="space-y-6">
-      <section className="accent-card p-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="section-eyebrow">Finance Invoices</p>
-            <h2 className="mt-3 text-2xl font-semibold text-[var(--color-ink)]">
-              Generate invoices from joined recruitments.
-            </h2>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--color-muted)]">
-              Select a client to pull joined candidates from CRM, review billing values, and create
-              a tax invoice for recruitment placements.
-            </p>
-          </div>
-          <div className="rounded-full bg-[rgba(10,118,132,0.08)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.24em] text-[var(--color-dark)]">
-            {totals.count} Fillups
-          </div>
-        </div>
+    <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,28%)]">
+      <div className="min-w-0 space-y-6">
+      <section className="accent-card min-w-0 p-4 sm:p-6">
+        <h2 className="text-2xl font-semibold text-[var(--color-ink)]">Generate Invoice</h2>
 
         {(crmLoadError || financeLoadState === "failed") && (
           <div role="alert" className="mt-5 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
@@ -806,8 +810,8 @@ export function AdminClientInvoicesPanel({
           </p>
         ) : null}
 
-        <div className="mt-6 grid gap-3 xl:grid-cols-[minmax(260px,2fr)_minmax(145px,1fr)_minmax(145px,1fr)_minmax(160px,1fr)_minmax(260px,2fr)]">
-          <label className="space-y-1.5">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4 [&>label]:min-w-0">
+          <label className="space-y-1.5 xl:col-span-2">
             <span className="section-eyebrow">Client</span>
             <select
               className={compactSelectClassName}
@@ -818,9 +822,11 @@ export function AdminClientInvoicesPanel({
                 setIsInvoiceGenerated(false);
                 setMessage("");
               }}
-              disabled={isLoading}
+              disabled={clientLoadState !== "ready"}
             >
-              <option value="">Select onboarded client</option>
+              <option value="">
+                {clientLoadState === "loading" ? "Loading clients…" : clientLoadState === "failed" ? "Unable to load clients" : "Select onboarded client"}
+              </option>
               {invoiceToLoad?.clientId === selectedClientId &&
               !visibleClients.some((client) => client.id === selectedClientId) ? (
                 <option value={invoiceToLoad.clientId}>{invoiceToLoad.clientName} - Generated invoice</option>
@@ -828,6 +834,27 @@ export function AdminClientInvoicesPanel({
               {visibleClients.map((client) => (
                 <option key={client.id} value={client.id}>
                   {client.companyName} - Onboarded
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5 xl:col-span-2">
+            <span className="section-eyebrow">Werkly Bank Account</span>
+            <select
+              className={compactSelectClassName}
+              value={selectedBankAccountId}
+              onChange={(event) => {
+                setSelectedBankAccountId(event.target.value);
+                setIsInvoiceGenerated(false);
+                setMessage("");
+              }}
+            >
+              <option value="">
+                {bankAccounts.length > 0 ? "Select bank account" : financeLoadState === "loading" ? "Loading bank details…" : financeLoadState === "failed" ? "Unable to verify bank details" : "No bank account loaded"}
+              </option>
+              {bankAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {formatFinanceBankAccountLabel(account)}
                 </option>
               ))}
             </select>
@@ -873,30 +900,6 @@ export function AdminClientInvoicesPanel({
             />
           </label>
           <label className="space-y-1.5">
-            <span className="section-eyebrow">Werkly Bank Account</span>
-            <select
-              className={compactSelectClassName}
-              value={selectedBankAccountId}
-              onChange={(event) => {
-                setSelectedBankAccountId(event.target.value);
-                setIsInvoiceGenerated(false);
-                setMessage("");
-              }}
-            >
-              <option value="">
-                {bankAccounts.length > 0 ? "Select bank account" : financeLoadState === "loading" ? "Loading bank details…" : financeLoadState === "failed" ? "Unable to verify bank details" : "No bank account loaded"}
-              </option>
-              {bankAccounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {formatFinanceBankAccountLabel(account)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(180px,0.6fr)_minmax(280px,1.4fr)]">
-          <label className="space-y-1.5">
             <span className="section-eyebrow">Fee Structure</span>
             <input
               className={compactFieldClassName}
@@ -913,33 +916,13 @@ export function AdminClientInvoicesPanel({
               placeholder="8.33 or 8.33% of CTC"
             />
           </label>
-          <label className="space-y-1.5">
-            <span className="section-eyebrow">Payment Terms</span>
-            <input
-              className={compactFieldClassName}
-              value={notes}
-              onChange={(event) => {
-                setNotes(event.target.value);
-                setIsInvoiceGenerated(false);
-                setMessage("");
-              }}
-              placeholder={defaultInvoiceNotes}
-            />
-          </label>
         </div>
       </section>
 
-      <section className="accent-card overflow-hidden p-7">
-        <div>
-          <div>
-            <p className="section-eyebrow">Invoice Items</p>
-            <h3 className="mt-2 text-xl font-semibold text-[var(--color-ink)]">
-              Joined candidates for selected client
-            </h3>
-          </div>
-        </div>
+      <section className="accent-card min-w-0 p-4 sm:p-6">
+        <h3 className="text-xl font-semibold text-[var(--color-ink)]">Invoice Items</h3>
 
-        <div className="mt-6 overflow-x-auto">
+        <div className="mt-5 overflow-x-auto rounded-xl border border-[var(--color-line)]" role="region" aria-label="Invoice items" tabIndex={0}>
           <table className="min-w-[1040px] w-full border-collapse text-left text-sm">
             <thead>
               <tr className="bg-[rgba(10,118,132,0.08)] text-xs uppercase tracking-[0.18em] text-[var(--color-muted)]">
@@ -961,7 +944,13 @@ export function AdminClientInvoicesPanel({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border)] bg-white">
-              {lines.length === 0 ? (
+              {selectedClient && !generatedInvoiceId && isLoading ? (
+                <tr>
+                  <td className="px-4 py-8 text-center text-[var(--color-muted)]" colSpan={9}>
+                    <span role="status">Loading invoice items…</span>
+                  </td>
+                </tr>
+              ) : lines.length === 0 ? (
                 <tr>
                   <td className="px-4 py-8 text-center text-[var(--color-muted)]" colSpan={9}>
                     {selectedClient
@@ -1035,11 +1024,12 @@ export function AdminClientInvoicesPanel({
           </table>
         </div>
 
-        <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_360px]">
-          <label className="space-y-2">
-            <span className="section-eyebrow">Payment / Invoice Notes</span>
+        <div className="mt-5 grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,17rem)]">
+          <label className="min-w-0 space-y-2">
+            <span className="section-eyebrow">Payment Terms / Invoice Notes</span>
             <textarea
-              className={`${fieldClassName} min-h-[120px] resize-y`}
+              className={`${fieldClassName} min-h-[96px] resize-y`}
+              placeholder={defaultInvoiceNotes}
               value={notes}
               onChange={(event) => {
                 setNotes(event.target.value);
@@ -1084,7 +1074,7 @@ export function AdminClientInvoicesPanel({
                   type="button"
                   className={`${compactPrimaryButtonClassName} ${isInvoiceGenerated ? "" : "sm:col-span-2"}`}
                   onClick={() => void handleGenerateInvoice()}
-                  disabled={isSavingInvoice || !selectedClient || totals.count === 0}
+                  disabled={isSavingInvoice || isLoading || Boolean(crmLoadError) || !selectedClient || totals.count === 0}
                 >
                   {isSavingInvoice ? "Saving Invoice…" : "Generate Invoice"}
                 </button>
@@ -1116,6 +1106,51 @@ export function AdminClientInvoicesPanel({
           </div>
         </div>
       </section>
+      </div>
+      <aside aria-labelledby="company-invoice-history-heading" className="accent-card min-w-0 self-start p-4 sm:p-6 xl:sticky xl:top-24">
+        <h2 id="company-invoice-history-heading" className="text-xl font-semibold">Previous Invoices</h2>
+        {!selectedClient ? (
+          <p className="muted-copy mt-3 text-sm">Select a company to see its invoice history.</p>
+        ) : (
+          <>
+            <p className="muted-copy mt-2 break-words text-sm">{selectedClient.companyName}</p>
+            {isInvoiceHistoryLoading || financeLoadState === "loading" ? (
+              <p role="status" className="muted-copy mt-4 text-sm">Loading invoice history…</p>
+            ) : financeLoadState === "failed" ? (
+              <p className="muted-copy mt-4 text-sm">Unable to load invoice history.</p>
+            ) : (
+              <CompanyInvoiceHistory invoices={invoiceHistory ?? financeInvoices} clientId={selectedClient.id} />
+            )}
+          </>
+        )}
+      </aside>
     </div>
+  );
+}
+
+function CompanyInvoiceHistory({ invoices, clientId }: { invoices: FinanceInvoiceRecord[]; clientId: string }) {
+  const companyInvoices = invoices
+    .filter((invoice) => invoice.clientId === clientId)
+    .sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate) || b.generatedAt.localeCompare(a.generatedAt));
+
+  if (!companyInvoices.length) {
+    return <p className="muted-copy mt-4 text-sm">No previous invoices for this company.</p>;
+  }
+
+  return (
+    <ul className="mt-4 max-h-[36rem] divide-y divide-[var(--color-line)] overflow-y-auto" aria-label="Previous company invoices">
+      {companyInvoices.map((invoice) => (
+        <li key={invoice.id} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-3 text-sm">
+          <div className="min-w-0 break-words">
+            <p className="font-semibold">{invoice.invoiceNo}</p>
+            <p className="muted-copy mt-1"><time dateTime={invoice.invoiceDate}>{invoice.invoiceDate}</time></p>
+          </div>
+          <div className="text-right">
+            <p className="font-semibold">{formatCurrency(invoice.total)}</p>
+            <p className="muted-copy mt-1 capitalize">{invoice.paymentStatus ?? "unpaid"}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

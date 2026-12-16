@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { getListPage, ListPagination } from "@/components/list-pagination";
 import { AdminClientInvoicesPanel } from "@/components/admin-client-invoices-panel";
 import {
   calculateGstBreakup,
@@ -122,7 +123,7 @@ function emptyBankAccountForm(): BankAccountForm {
   };
 }
 
-type FinancePanelView = "core" | "invoices" | "paid";
+type FinancePanelView = "core" | "invoices" | "register" | "paid";
 
 export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }) {
   const [invoices, setInvoices] = useState<FinanceInvoiceRecord[]>([]);
@@ -140,12 +141,12 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
   }));
   const [bankForm, setBankForm] = useState<BankAccountForm>(() => emptyBankAccountForm());
   const [search, setSearch] = useState("");
+  const [receivablesPage, setReceivablesPage] = useState(1);
   const [loadingInvoices, setLoadingInvoices] = useState(true);
   const [token, setToken] = useState("");
   const [authType, setAuthType] = useState("");
   const [authRole, setAuthRole] = useState("");
   const [message, setMessage] = useState("");
-  const [invoiceToLoad, setInvoiceToLoad] = useState<FinanceInvoiceRecord | null>(null);
   const [paymentModalInvoiceId, setPaymentModalInvoiceId] = useState("");
   const [editingInvoice, setEditingInvoice] = useState<FinanceInvoiceRecord | null>(null);
 
@@ -590,7 +591,9 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
 
   const isCoreView = view === "core";
   const isInvoicesView = view === "invoices";
+  const isRegisterView = view === "register";
   const isPaidView = view === "paid";
+  const receivables = getListPage(filteredInvoices, receivablesPage);
   const paymentModalInvoice = paymentModalInvoiceId
     ? invoices.find((invoice) => invoice.id === paymentModalInvoiceId)
     : undefined;
@@ -611,15 +614,15 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
           </button>
         </section>
       )}
-      {(isInvoicesView || isPaidView) && (
+      {isPaidView && (
         <nav aria-label="Invoice views" className="flex flex-wrap gap-2">
-          <Link href="/admin/finance/invoices" aria-current={isInvoicesView ? "page" : undefined} className="rounded border px-4 py-2 text-sm font-semibold aria-[current=page]:bg-[var(--color-dark)] aria-[current=page]:text-white">All Invoices</Link>
-          <Link href="/admin/finance/invoices/paid" aria-current={isPaidView ? "page" : undefined} className="rounded border px-4 py-2 text-sm font-semibold aria-[current=page]:bg-[var(--color-dark)] aria-[current=page]:text-white">Paid Invoices</Link>
+          <Link href="/admin/finance/register" className="rounded border px-4 py-2 text-sm font-semibold">Register</Link>
         </nav>
       )}
       {isInvoicesView ? (
         <AdminClientInvoicesPanel
-          invoiceToLoad={invoiceToLoad}
+          invoiceHistory={invoices}
+          isInvoiceHistoryLoading={loadingInvoices}
           onFinanceInvoiceChange={() => {
             void refreshFinanceData("Invoice register updated.");
           }}
@@ -633,17 +636,9 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
       ) : null}
 
       {isCoreView ? (
-      <section className="accent-card p-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="section-eyebrow">Finance</p>
-            <h2 className="mt-3 text-2xl font-semibold text-[var(--color-ink)]">
-              Core finance overview.
-            </h2>
-            <p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--color-muted)]">
-              Review invoice receivables, bank balances, income, expenditure, and net position.
-            </p>
-          </div>
+      <section className="accent-card min-w-0 p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-2xl font-semibold text-[var(--color-ink)]">Finance</h2>
           <button type="button" className="btn-secondary" onClick={() => {
             void refreshFinanceData("Finance records refreshed.");
           }}>
@@ -657,7 +652,7 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
           </p>
         ) : null}
 
-        <div className="mt-7 grid gap-4 md:grid-cols-3 xl:grid-cols-6">
+        <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-7">
           {[
             ["Invoices", String(totals.invoices)],
             ["Invoice Value", formatCurrency(totals.invoiceTotal)],
@@ -678,9 +673,8 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
 
       {isCoreView ? (
         <>
-      <section className="accent-card p-7">
-        <p className="section-eyebrow">Werkly Bank Details</p>
-        <h3 className="mt-3 text-xl font-semibold text-[var(--color-ink)]">Add bank account</h3>
+      <section className="accent-card min-w-0 p-4 sm:p-6">
+        <h3 className="text-xl font-semibold text-[var(--color-ink)]">Bank Accounts</h3>
         <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <input className="rounded-[1rem] border border-[var(--color-border)] px-4 py-3 text-sm" placeholder="Account name" value={bankForm.accountName} onChange={(event) => updateBankForm({ accountName: event.target.value })} />
           <input className="rounded-[1rem] border border-[var(--color-border)] px-4 py-3 text-sm" placeholder="Bank name" value={bankForm.bankName} onChange={(event) => updateBankForm({ bankName: event.target.value })} />
@@ -731,9 +725,8 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
       </section>
 
       <section className="grid gap-6 xl:grid-cols-2">
-        <div className="accent-card p-7">
-          <p className="section-eyebrow">Income</p>
-          <h3 className="mt-3 text-xl font-semibold text-[var(--color-ink)]">Add income record</h3>
+        <div className="accent-card min-w-0 p-4 sm:p-6">
+          <h3 className="text-xl font-semibold text-[var(--color-ink)]">Add Income</h3>
           <div className="mt-5 grid gap-3 md:grid-cols-2">
             <input className="rounded-[1rem] border border-[var(--color-border)] px-4 py-3 text-sm" type="date" value={incomeForm.date} onChange={(event) => updateIncomeForm({ date: event.target.value })} />
             <input className="rounded-[1rem] border border-[var(--color-border)] px-4 py-3 text-sm" placeholder="Source / Client" value={incomeForm.source} onChange={(event) => updateIncomeForm({ source: event.target.value })} />
@@ -758,9 +751,8 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
           </button>
         </div>
 
-        <div className="accent-card p-7">
-          <p className="section-eyebrow">Expenditure</p>
-          <h3 className="mt-3 text-xl font-semibold text-[var(--color-ink)]">Add expenditure record</h3>
+        <div className="accent-card min-w-0 p-4 sm:p-6">
+          <h3 className="text-xl font-semibold text-[var(--color-ink)]">Add Expenditure</h3>
           <div className="mt-5 grid gap-3 md:grid-cols-2">
             <input className="rounded-[1rem] border border-[var(--color-border)] px-4 py-3 text-sm" type="date" value={expenseForm.date} onChange={(event) => updateExpenseForm({ date: event.target.value })} />
             <input className="rounded-[1rem] border border-[var(--color-border)] px-4 py-3 text-sm" placeholder="Vendor / Payee" value={expenseForm.source} onChange={(event) => updateExpenseForm({ source: event.target.value })} />
@@ -813,17 +805,11 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
         </>
       ) : null}
 
-      {isInvoicesView || isPaidView ? (
-      <section className="accent-card p-7">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="section-eyebrow">Invoice Payments</p>
-            <h3 className="mt-3 text-xl font-semibold text-[var(--color-ink)]">{isPaidView ? "Paid invoice register" : "Receivables register"}</h3>
-          </div>
-          <label className="w-full max-w-md space-y-2">
-            <span className="section-eyebrow">Search</span>
-            <input className="w-full rounded-[1rem] border border-[var(--color-border)] bg-white px-4 py-3 text-sm" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search invoice, client, GST, PAN, candidate" />
-          </label>
+      {isRegisterView || isPaidView ? (
+      <section className="accent-card min-w-0 p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-2xl font-semibold text-[var(--color-ink)]">{isPaidView ? "Paid Invoices" : "Register"}</h2>
+          <input type="search" aria-label={isPaidView ? "Search paid invoices" : "Search receivables"} className="ml-auto h-11 w-full min-w-0 rounded-2xl border border-[var(--color-line)] bg-white px-4 text-sm outline-none focus:border-[var(--color-dark)] sm:w-80" value={search} onChange={(event) => { setSearch(event.target.value); setReceivablesPage(1); }} placeholder="Search invoice, client, GST, PAN, candidate" />
         </div>
 
         {loadingInvoices ? (
@@ -831,52 +817,47 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
         ) : filteredInvoices.length === 0 ? (
           <div className="mt-6 rounded-[1rem] border border-dashed border-[var(--color-border)] bg-[var(--color-soft)] p-8 text-center">
             <p className="font-semibold text-[var(--color-ink)]">{search.trim() ? "No invoices match your search." : isPaidView ? "No paid invoices found." : "No finance invoices yet."}</p>
-            {!search.trim() && <p className="mt-2 text-sm text-[var(--color-muted)]">{isPaidView ? "Invoices appear here after their Paid status is saved in All Invoices." : "Generate an invoice above and it will appear here automatically."}</p>}
+            {!search.trim() && <p className="mt-2 text-sm text-[var(--color-muted)]">{isPaidView ? "Invoices appear here after their Paid status is saved in Register." : "Invoices appear here after they are generated on the Invoices page."}</p>}
           </div>
+        ) : isPaidView ? (
+          <PaidInvoiceTable key={search.trim().toLowerCase()} invoices={filteredInvoices} onPrint={handlePrint} />
         ) : (
-          <div className="mt-6 space-y-4">
-            {filteredInvoices.map((invoice) => {
-              if (isPaidView) {
-                return (
-                  <div key={invoice.id} className="flex flex-wrap items-center justify-between gap-4 rounded-[1rem] border border-[var(--color-border)] bg-white p-4">
-                    <div className="min-w-0 wrap-anywhere">
-                      <p className="font-semibold">{invoice.invoiceNo} · Paid</p>
-                      <p className="text-sm">{invoice.clientName}</p>
-                      <p className="mt-1 text-sm">Received: {formatCurrency(invoice.amountReceived ?? invoice.total)} · Payment date: {invoice.paymentDate ? formatDate(invoice.paymentDate) : "Not recorded"}</p>
-                      {invoice.paymentReference && <p className="text-sm">Reference: {invoice.paymentReference}</p>}
-                    </div>
-                    <button type="button" className="rounded border px-4 py-2 text-sm font-semibold" aria-label={`Print invoice ${invoice.invoiceNo}`} onClick={() => handlePrint(invoice)}>Print</button>
-                  </div>
-                );
-              }
+          <div className="mt-5 min-w-0">
+            <div className="overflow-x-auto rounded-xl border border-[var(--color-line)]" role="region" aria-label="Receivables table" tabIndex={0}>
+              <table className="w-full min-w-[1050px] border-collapse text-left text-sm">
+                <thead className="bg-[#f3f8f9] text-xs font-semibold uppercase tracking-[0.14em] text-[var(--color-muted)]">
+                  <tr>{["Invoice No.", "Client", "Invoice Date", "Due Date", "Total", "Payment", "Actions"].map((heading) => (
+                    <th key={heading} scope="col" className={`px-3 ${heading === "Total" ? "text-right" : ""}`}>{heading}</th>
+                  ))}</tr>
+                </thead>
+                <tbody>
+            {receivables.rows.map((invoice) => {
               const draft = paymentDrafts[invoice.id] || makePaymentDraft(invoice, primaryBankAccountId);
               return (
-                <div key={invoice.id} className="rounded-[1rem] border border-[var(--color-border)] bg-white p-4">
-                  <div className="grid items-center gap-4 xl:grid-cols-[minmax(260px,1fr)_minmax(420px,1.35fr)_auto]">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[var(--color-ink)]">{invoice.invoiceNo}</p>
-                      <p className="mt-1 text-sm text-[var(--color-muted)]">{invoice.clientName}</p>
-                      <p className="mt-2 text-xs text-[var(--color-muted)]">Invoice: {formatDate(invoice.invoiceDate)} | Due: {formatDate(invoice.dueDate)}</p>
-                      <p className="mt-3 text-lg font-semibold text-[var(--color-ink)]">{formatCurrency(invoice.total)}</p>
-                    </div>
-                    <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center">
-                      <select className="h-10 w-full rounded-xl border border-[var(--color-border)] bg-white px-3 text-sm md:w-40" value={draft.paymentStatus} onChange={(event) => handlePaymentStatusChange(invoice, event.target.value as PaymentDraft["paymentStatus"])}>
+                <tr key={invoice.id} className="border-t border-[var(--color-line)]">
+                    <td className="px-3 font-semibold">{invoice.invoiceNo}</td>
+                    <td className="px-3">{invoice.clientName}</td>
+                    <td className="whitespace-nowrap px-3">{formatDate(invoice.invoiceDate)}</td>
+                    <td className="whitespace-nowrap px-3">{formatDate(invoice.dueDate)}</td>
+                    <td className="whitespace-nowrap px-3 text-right font-semibold tabular-nums">{formatCurrency(invoice.total)}</td>
+                    <td className="min-w-[11rem] px-3">
+                      <select aria-label={`Payment status for ${invoice.invoiceNo}`} className="h-9 w-full rounded-xl border border-[var(--color-border)] bg-white px-3 text-sm" value={draft.paymentStatus} onChange={(event) => handlePaymentStatusChange(invoice, event.target.value as PaymentDraft["paymentStatus"])}>
                         <option value="unpaid">Unpaid</option>
                         <option value="partial">Partial</option>
                         <option value="paid">Paid</option>
                       </select>
-                      <div className="flex min-h-10 flex-1 items-center rounded-xl border border-[var(--color-border)] bg-[var(--color-soft)] px-3 text-sm text-[var(--color-muted)]">
-                        {draft.paymentStatus === "paid"
-                          ? `Paid ${formatCurrency(parseAmount(draft.amountReceived) || invoice.total)}${draft.paymentReference ? ` | ${draft.paymentReference}` : ""}`
-                          : "Transaction details open only after selecting Paid."}
-                      </div>
                       {draft.paymentStatus === "paid" ? (
-                        <button type="button" className="h-10 shrink-0 rounded-xl border border-[var(--color-border)] bg-white px-3 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]" onClick={() => setPaymentModalInvoiceId(invoice.id)}>
-                          Edit Transaction
-                        </button>
+                        <div className="mt-2 space-y-1">
+                          <p className="text-xs text-[var(--color-muted)]">
+                            {formatCurrency(parseAmount(draft.amountReceived) || invoice.total)}{draft.paymentReference ? ` · ${draft.paymentReference}` : ""}
+                          </p>
+                          <button type="button" className="text-left text-sm font-semibold text-[var(--color-dark)] underline" onClick={() => setPaymentModalInvoiceId(invoice.id)}>
+                            Edit Transaction
+                          </button>
+                        </div>
                       ) : null}
-                    </div>
-                    <div className="flex min-w-[250px] flex-wrap items-center gap-2 xl:justify-end">
+                    </td>
+                    <td className="min-w-[18rem] px-3"><div className="flex flex-wrap items-center gap-2">
                       <button type="button" className="h-10 rounded-xl border border-[var(--color-border)] bg-white px-3 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]" onClick={() => handleLoadInvoice(invoice)}>Edit Invoice</button>
                       <button type="button" className="h-10 rounded-xl border border-[var(--color-border)] bg-white px-3 text-sm font-semibold text-[var(--color-ink)] transition hover:border-[var(--color-dark)]" onClick={() => handleSavePayment(invoice)}>
                         {draft.paymentStatus === "paid" ? "Save Payment" : "Save Status"}
@@ -885,11 +866,14 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
                       {canDeleteInvoice ? (
                         <button type="button" className="h-10 rounded-xl border border-red-200 bg-red-50 px-3 text-sm font-semibold text-red-700 transition hover:border-red-300 hover:bg-red-100" onClick={() => handleDelete(invoice)}>Delete</button>
                       ) : null}
-                    </div>
-                  </div>
-                </div>
+                    </div></td>
+                </tr>
               );
             })}
+                </tbody>
+              </table>
+            </div>
+            <ListPagination page={receivables.page} pageCount={receivables.pageCount} total={filteredInvoices.length} label="Receivables pagination" onPageChange={setReceivablesPage} />
           </div>
         )}
       </section>
@@ -1062,6 +1046,48 @@ export function AdminFinancePanel({ view = "core" }: { view?: FinancePanelView }
   );
 }
 
+function PaidInvoiceTable({ invoices, onPrint }: {
+  invoices: FinanceInvoiceRecord[];
+  onPrint: (invoice: FinanceInvoiceRecord) => void;
+}) {
+  const [requestedPage, setPage] = useState(1);
+  const { page, pageCount, rows } = getListPage(invoices, requestedPage);
+  const headings = ["Invoice No.", "Client", "Invoice Date", "Payment Date", "Received", "Payment Mode", "Reference", "Actions"];
+
+  return (
+    <div className="mt-5 min-w-0">
+      <div className="overflow-x-auto rounded-xl border border-[var(--color-line)]" role="region" aria-label="Paid invoices table" tabIndex={0}>
+        <table className="w-full min-w-[880px] border-collapse text-left text-sm">
+          <thead className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--color-muted)]">
+            <tr className="bg-[var(--color-soft)]">
+              {headings.map((heading) => (
+                <th key={heading} scope="col" className={`px-3 py-3 text-xs font-semibold ${heading === "Received" ? "text-right" : ""}`}>{heading}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((invoice) => (
+              <tr key={invoice.id} className="border-t border-[var(--color-border)]">
+                <td className="px-3 font-semibold">{invoice.invoiceNo}</td>
+                <td className="px-3">{invoice.clientName}</td>
+                <td className="whitespace-nowrap px-3">{formatDate(invoice.invoiceDate)}</td>
+                <td className="whitespace-nowrap px-3">{invoice.paymentDate ? formatDate(invoice.paymentDate) : "Not recorded"}</td>
+                <td className="whitespace-nowrap px-3 text-right font-semibold tabular-nums">{formatCurrency(invoice.amountReceived ?? invoice.total)}</td>
+                <td className="px-3">{invoice.paymentMode || "—"}</td>
+                <td className="px-3">{invoice.paymentReference || "—"}</td>
+                <td className="px-3">
+                  <button type="button" className="rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm font-semibold" aria-label={`Print invoice ${invoice.invoiceNo}`} onClick={() => onPrint(invoice)}>Print</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ListPagination page={page} pageCount={pageCount} total={invoices.length} label="Paid invoices pagination" onPageChange={setPage} />
+    </div>
+  );
+}
+
 function FinanceRecordTable({
   title,
   records,
@@ -1073,15 +1099,17 @@ function FinanceRecordTable({
   emptyText: string;
   onDelete: (id: string) => void;
 }) {
+  const [requestedPage, setPage] = useState(1);
+  const { page, pageCount, rows } = getListPage(records, requestedPage);
   return (
-    <div className="accent-card overflow-hidden p-7">
-      <p className="section-eyebrow">{title}</p>
+    <div className="accent-card min-w-0 p-4 sm:p-6">
+      <h3 className="text-xl font-semibold text-[var(--color-ink)]">{title}</h3>
       {records.length === 0 ? (
         <p className="mt-5 rounded-[1rem] border border-dashed border-[var(--color-border)] bg-[var(--color-soft)] p-5 text-sm text-[var(--color-muted)]">{emptyText}</p>
       ) : (
-        <div className="mt-5 overflow-x-auto">
-          <table className="min-w-full divide-y divide-[var(--color-border)] text-sm">
-            <thead className="bg-[var(--color-soft)] text-left text-[0.66rem] uppercase tracking-[0.22em] text-[var(--color-muted)]">
+        <div className="mt-5 overflow-x-auto rounded-xl border border-[var(--color-line)]" role="region" aria-label={title} tabIndex={0}>
+          <table className="w-full min-w-[680px] border-collapse text-sm">
+            <thead className="bg-[#f3f8f9] text-left text-xs uppercase tracking-[0.14em] text-[var(--color-muted)]">
               <tr>
                 <th className="px-3 py-3">Date</th>
                 <th className="px-3 py-3">Source</th>
@@ -1093,7 +1121,7 @@ function FinanceRecordTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border)] bg-white">
-              {records.map((record) => (
+              {rows.map((record) => (
                 <tr key={record.id}>
                   <td className="px-3 py-3">{formatDate(record.date)}</td>
                   <td className="px-3 py-3 font-semibold text-[var(--color-ink)]">{record.source}</td>
@@ -1118,6 +1146,7 @@ function FinanceRecordTable({
           </table>
         </div>
       )}
+      <ListPagination page={page} pageCount={pageCount} total={records.length} label={`${title} pagination`} onPageChange={setPage} />
     </div>
   );
 }
