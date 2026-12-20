@@ -292,6 +292,41 @@ function followUpMetricClassName(label: string) {
   return "border-[var(--color-line)] bg-white text-[var(--color-ink)]";
 }
 
+type DashboardMetric = { label: string; value: number; detail?: string; onClick?: () => void; urgent?: boolean };
+
+function DashboardMetricChart({ label, items, dark = false, className = "" }: {
+  label: string;
+  items: DashboardMetric[];
+  dark?: boolean;
+  className?: string;
+}) {
+  const max = Math.max(1, ...items.map(({ value }) => value));
+
+  return (
+    <ul aria-label={label} className={`grid min-w-0 gap-1 ${dark ? "text-white" : "text-[var(--color-ink)]"} ${className}`}>
+      {items.map(({ label: name, value, detail, onClick, urgent }) => {
+        const row = (
+          <>
+            <span className="font-semibold">{name}</span>
+            <span aria-hidden="true" className={`h-2.5 min-w-0 overflow-hidden rounded-full ${dark ? "bg-white/20" : "bg-[#e7efef]"}`}>
+              <span className={`block h-full rounded-full ${urgent ? "bg-[#b44b23]" : dark ? "bg-[#f1b965]" : "bg-[#08606c]"}`} style={{ width: `${value / max * 100}%` }} />
+            </span>
+            <span className="text-right font-semibold tabular-nums">{value}</span>
+          </>
+        );
+        const rowClass = "grid w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm [grid-template-columns:minmax(6rem,1fr)_minmax(2rem,2fr)_minmax(2ch,auto)]";
+        return (
+          <li key={name} title={detail}>
+            {onClick ? (
+              <button type="button" onClick={onClick} className={`${rowClass} ${dark ? "hover:bg-white/10" : "hover:bg-[#edf5f4]"}`}>{row}</button>
+            ) : <div className={rowClass}>{row}</div>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function AdminDashboardOverview() {
   const router = useRouter();
   const [token] = useState(
@@ -1184,8 +1219,7 @@ export function AdminDashboardOverview() {
               </span>
             </div>
 
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {[
+            <DashboardMetricChart label="Live operations counts" dark className="mt-5" items={[
                 {
                   label: "Live Jobs",
                   value: metrics.liveJobs,
@@ -1210,21 +1244,7 @@ export function AdminDashboardOverview() {
                   detail: "Needs decision",
                   onClick: () => router.push("/admin/settings/workflows"),
                 },
-              ].map((card) => (
-                <button
-                  key={card.label}
-                  type="button"
-                  onClick={card.onClick}
-                  className="rounded-[1rem] border border-white/14 bg-white/10 p-4 text-left transition hover:-translate-y-0.5 hover:bg-white/14"
-                >
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/64">
-                    {card.label}
-                  </p>
-                  <p className="mt-2 text-3xl font-semibold text-white">{card.value}</p>
-                  <p className="mt-1 text-xs text-white/68">{card.detail}</p>
-                </button>
-              ))}
-            </div>
+              ]} />
           </div>
 
           <div className="min-w-0 border-t border-[var(--color-line)] bg-[rgba(8,96,108,0.03)] p-4 sm:p-6 xl:border-l xl:border-t-0">
@@ -1246,38 +1266,17 @@ export function AdminDashboardOverview() {
               ) : null}
             </div>
 
-            <div className="mt-5 space-y-3">
-              {reminderItems.map((item) => {
-                const openSummary =
-                  item.label === "Overdue Follow-Ups"
-                    ? () => setIsOverdueDrawerOpen(true)
-                    : item.label === "Due Today"
-                      ? () => openDateDetails(todayKey)
-                      : item.label === "Due Tomorrow"
-                        ? () => openDateDetails(tomorrowKey)
-                        : undefined;
-
-                return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={openSummary}
-                    disabled={!openSummary}
-                    className={`flex w-full items-center justify-between gap-4 rounded-[1rem] border px-4 py-3 text-left transition enabled:hover:-translate-y-0.5 disabled:cursor-default ${followUpMetricClassName(item.label)}`}
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-[11px] font-semibold uppercase tracking-[0.16em]">
-                        {item.label}
-                      </span>
-                      <span className="mt-1 block truncate text-xs text-[var(--color-muted)]">
-                        {item.detail}
-                      </span>
-                    </span>
-                    <span className="text-2xl font-semibold">{item.value}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <DashboardMetricChart label="Follow-up activity" className="mt-5" items={reminderItems.map((item) => ({
+              ...item,
+              onClick: item.label === "Overdue Follow-Ups"
+                ? () => setIsOverdueDrawerOpen(true)
+                : item.label === "Due Today"
+                  ? () => openDateDetails(todayKey)
+                  : item.label === "Due Tomorrow"
+                    ? () => openDateDetails(tomorrowKey)
+                    : undefined,
+              urgent: item.label === "Overdue Follow-Ups" || item.label === "Due Today",
+            }))} />
 
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button
@@ -1397,9 +1396,9 @@ export function AdminDashboardOverview() {
         </section>
       ) : null}
 
-      <section className="accent-card overflow-hidden p-0">
-        <div className="grid md:grid-cols-2 xl:grid-cols-7">
-        {[
+      <section className="accent-card p-5">
+        <h2 className="text-lg font-semibold">Dashboard Overview</h2>
+        <DashboardMetricChart label="Dashboard totals" className="mt-3" items={[
           {
             label: isAdminView ? "Live Jobs" : "My Live Jobs",
             value: metrics.liveJobs,
@@ -1455,20 +1454,7 @@ export function AdminDashboardOverview() {
               scrollToSection(queueSectionRef);
             },
           },
-        ].map((card) => (
-          <button
-            key={card.label}
-            type="button"
-            onClick={card.onClick}
-            className="border-b border-r border-[var(--color-line)] bg-white px-4 py-3 text-left transition hover:bg-[rgba(8,96,108,0.04)]"
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-accent-strong)]">
-              {card.label}
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-[var(--color-ink)]">{card.value}</p>
-          </button>
-        ))}
-        </div>
+        ]} />
       </section>
 
       {isEmployeeSession ? (
@@ -1545,8 +1531,7 @@ export function AdminDashboardOverview() {
                 Open Workflow
               </Link>
             </div>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[
+            <DashboardMetricChart label="Approval counts" className="mt-4" items={[
                 {
                   label: "Pending Approvals",
                   value: metrics.pendingApprovalCount,
@@ -1567,21 +1552,7 @@ export function AdminDashboardOverview() {
                   value: metrics.pendingLeaveApprovals,
                   detail: "Employee leave requests still pending a decision.",
                 },
-              ].map((card) => (
-                <div
-                  key={card.label}
-                  className="rounded-[1.25rem] border border-[var(--color-line)] bg-white p-4"
-                >
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-accent-strong)]">
-                    {card.label}
-                  </p>
-                  <p className="mt-3 text-3xl font-semibold text-[var(--color-ink)]">
-                    {card.value}
-                  </p>
-                  <p className="muted-copy mt-2 text-sm">{card.detail}</p>
-                </div>
-              ))}
-            </div>
+              ]} />
           </article>
 
           <article className="accent-card p-5">
@@ -1599,38 +1570,13 @@ export function AdminDashboardOverview() {
                 Open Aging Report
               </Link>
             </div>
-            <div className="mt-5 grid gap-4 sm:grid-cols-3">
-              {[
-                {
-                  label: "Open Jobs",
-                  value: metrics.liveJobs,
-                  detail: "Published mandates that are still active.",
-                },
-                {
-                  label: "No Applications",
-                  value: metrics.jobsWithoutApplications,
-                  detail: "Open roles still waiting for their first profile.",
-                },
-                {
-                  label: "Oldest Open Age",
-                  value: `${metrics.oldestOpenJobDays}d`,
-                  detail: "Longest-running live job age based on posted date.",
-                },
-              ].map((card) => (
-                <div
-                  key={card.label}
-                  className="rounded-[1.25rem] border border-[var(--color-line)] bg-white p-4"
-                >
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--color-accent-strong)]">
-                    {card.label}
-                  </p>
-                  <p className="mt-3 text-3xl font-semibold text-[var(--color-ink)]">
-                    {card.value}
-                  </p>
-                  <p className="muted-copy mt-2 text-sm">{card.detail}</p>
-                </div>
-              ))}
-            </div>
+            <DashboardMetricChart label="Open job counts" className="mt-4" items={[
+              { label: "Open Jobs", value: metrics.liveJobs, detail: "Published mandates that are still active." },
+              { label: "No Applications", value: metrics.jobsWithoutApplications, detail: "Open roles without a profile." },
+            ]} />
+            <p className="mt-4 border-t border-[var(--color-line)] pt-3 text-sm">
+              Oldest open job: <strong>{metrics.oldestOpenJobDays} days</strong>
+            </p>
           </article>
         </section>
       ) : null}
